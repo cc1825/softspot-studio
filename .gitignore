@@ -1,0 +1,6 @@
+# Local-only tooling/captures (not part of the deployed site)
+tmp/
+__pycache__/
+verify_results.json
+*.pyc
+.DS_Store
