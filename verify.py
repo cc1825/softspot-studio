@@ -440,7 +440,7 @@ try:
                 snap: getComputedStyle(tr).scrollSnapType, overflowX: getComputedStyle(tr).overflowX,
                 scrollLeft: Math.round(tr.scrollLeft), scrollWidth: tr.scrollWidth, clientWidth: tr.clientWidth,
                 focus: document.activeElement.className, locked: document.body.classList.contains('is-locked'),
-                mediaRatio: (() => { const r = document.querySelector('.modal-media').getBoundingClientRect(); const s = document.querySelector('.carousel-slide').getBoundingClientRect(); return {mediaW: Math.round(r.width), mediaH: Math.round(r.height), slideW: Math.round(s.width)}; })(),
+                mediaRatio: (() => { const r = document.querySelector('.modal-media').getBoundingClientRect(); const s = document.querySelector('.carousel-slide').getBoundingClientRect(); return {mediaW: Math.round(r.width), mediaH: Math.round(r.height), slideW: Math.round(s.width), slideH: Math.round(s.height), vh: window.innerHeight, cardH: Math.round(document.getElementById('modalCard').getBoundingClientRect().height)}; })(),
             };
         }"""
 
@@ -463,7 +463,9 @@ try:
                   and abs(st["scrollWidth"] - st["clientWidth"] * st["n"]) <= 2 and st["scrollLeft"] == 0
                   and "modal-x" in st["focus"] and st["locked"]
                   and abs(st["mediaRatio"]["mediaW"] / st["mediaRatio"]["mediaH"] - 1.6) < 0.03
-                  and abs(st["mediaRatio"]["slideW"] - st["mediaRatio"]["mediaW"]) <= 1)
+                  and abs(st["mediaRatio"]["slideW"] - st["mediaRatio"]["mediaW"]) <= 1
+                  and abs(st["mediaRatio"]["slideH"] - st["mediaRatio"]["mediaH"]) <= 1
+                  and st["mediaRatio"]["mediaH"] <= round(st["mediaRatio"]["vh"] * 0.5) + 1)
             if c["sale"]:
                 ok = ok and st["status"] == "판매 중" and "is-sale" in st["statusCls"] and (not st["actionHidden"]) and (not st["hrefHidden"])
                 ok = ok and st["href"] == c["href"] and st["hrefTarget"] == "_blank" and "noopener" in (st["hrefRel"] or "")

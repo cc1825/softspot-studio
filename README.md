@@ -16,7 +16,7 @@
 - 상세 설명: 앱 소개 2문장 + **주요 기능 3~4개** + 상태(`판매 중` / `직접 사용 중`) + 판매 6종은 가격과 **`더 보기 ↗`** 버튼(각 크몽 gig 새 창, `aria-label`에 "크몽 상품 페이지로 이동 (새 창)"), 완성킷은 **`판매 페이지 ↗`** 보조 버튼. 사용 카드 14개(포켓몬 스티커북 포함)는 가격·외부 링크 0.
 - 카드 데이터는 `data-title · data-line · data-status · data-status-label · data-price · data-href · data-shop · data-imgs · data-intro · data-features` 속성.
 - 대표 컷 교체: **이야기 미술관** = 마티스 《춤》이 크게 걸린 밝은 전시실(춤추는 색깔의 방), **다국어 놀이터** = 《비밀의 화원》 명작 챕터북 읽기 페이지. 추가 컷: 미술관 눈빛의 방(보티첼리·모나리자) / 파도와 산수의 방(호쿠사이) / 밤빛 축제의 방(르누아르·드가), 다국어 놀이터 명작 챕터북 서가·목차·2쪽. 그 밖의 앱은 기존 커버(가장 매력적인 장면) 유지 + 새 서브 화면 추가.
-- `assets/shots/` **64장** WebP 960×600(커버 20 + 추가 44) · 약 2.1MB. `assets/fonts/notosanskr-subset.woff2` 471자(60.5KB) 재서브셋.
+- `assets/shots/` **66장** WebP 960×600(커버 20 + 추가 46) · 약 2.2MB. `assets/fonts/notosanskr-subset.woff2` 471자(60.5KB) 재서브셋.
 - verify.py 갱신 → **149 / 149 PASS**. 스크린샷: `downloads/softspot_modal_carousel_desktop_1230.png`(이야기 미술관 모달, 1440×900) · `downloads/softspot_modal_carousel_mobile_1230.png`(모바일 390 별빛 요정 요가 모달, 780×1688).
 
 ## 2026-12-30 오후 반영분 (미니 플레이어 · 제목 · 이메일 · 상태 · PT STUDIO)
