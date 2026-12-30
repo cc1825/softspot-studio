@@ -1,23 +1,34 @@
 # -*- coding: utf-8 -*-
-# softspot studio — 로컬 검증 (정적 서버 + Playwright Chromium)
+# softspot studio — 종류별 쇼룸 v3 · BGM 로컬 검증 (정적 서버 + Playwright Chromium)
 # 실행:
 #   export LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu:/workspace/.libs/nspr/usr/lib/x86_64-linux-gnu:/workspace/.libs/nss/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/lib/x86_64-linux-gnu
 #   python3 work/softspot-store/verify.py
-import json, os, re, subprocess, sys, time
-from urllib.parse import unquote
+import json, os, re, subprocess, sys, time, urllib.request, html as H
 from playwright.sync_api import sync_playwright
 
 APP = "/workspace/work/softspot-store"
 PORT = 8798
 BASE = f"http://127.0.0.1:{PORT}/"
 EMAIL = "kaylakang2323@gmail.com"
-DL = "/workspace/downloads"
-SHOTS = {
-    "desktop_hero": os.path.join(DL, "softspot_store_desktop_hero_1229.png"),
-    "desktop_catalog": os.path.join(DL, "softspot_store_desktop_catalog_1229.png"),
-    "mobile": os.path.join(DL, "softspot_store_mobile_1229.png"),
+IG = "https://www.instagram.com/softspotstudio.kr/"
+KIT_SHOP = "https://little-steps-english-kit.vercel.app/?lang=ko"
+PLAYLIST = "https://www.youtube.com/playlist?list=PLAFzZSF_Z9UY"
+YT_API = "https://www.youtube.com/iframe_api"
+YT_NOCOOKIE = "https://www.youtube-nocookie.com"
+KM = "https://kmong.com/gig/"
+KMONG = {
+    "1015056": ("Voyage 여행책 셀프 웹앱과 제작 대행 PDF", 29000),
+    "943630": ("왕초보 엄마표 영어 일주일 완성킷", 24000),
+    "1015209": ("이야기 미술관", 39000),
+    "1015318": ("지구 역사 탐험", 29000),
+    "1016460": ("오늘의 식탁", 19000),
+    "1016266": ("피아노 첫걸음", 29000),
 }
-RESULT_JSON = "/workspace/tmp/softspot_work/verify_results.json"
+DL = "/workspace/downloads"
+SHOT_DESKTOP = os.path.join(DL, "softspot_v3_desktop_1230.png")
+SHOT_MOBILE = os.path.join(DL, "softspot_v3_mobile_1230.png")
+RESULT_JSON = "/workspace/tmp/softspot_v3/verify_results.json"
+LOGO_SVG = "/workspace/downloads/softspot_symbol_c_charcoal_1229.svg"
 
 report = {"checks": [], "fail": 0}
 
@@ -29,492 +40,504 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (" — " + str(detail)[:240] if detail != "" else ""))
 
 
-def scroll_to(pg, selector, offset=74):
-    pg.evaluate(
-        "({sel, off}) => { const el = document.querySelector(sel); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - off); }",
-        {"sel": selector, "off": offset},
-    )
-    pg.wait_for_timeout(250)
-
-
 # ---------------------------------------------------------------- static source
 src_html = open(os.path.join(APP, "index.html"), encoding="utf-8").read()
 src_css = open(os.path.join(APP, "styles.css"), encoding="utf-8").read()
 src_js = open(os.path.join(APP, "app.js"), encoding="utf-8").read()
-src_cat = open(os.path.join(APP, "catalog.js"), encoding="utf-8").read()
-src_all = src_html + src_css + src_js + src_cat
-src_text = src_html + src_js + src_cat  # things that reach the user's eye
+src_all = src_html + src_css + src_js
+visible_src = H.unescape(re.sub(r"<[^>]+>", " ", src_html)) + " " + src_js
+attrs_src = H.unescape(" ".join(re.findall(r'(?:data-title|data-line|data-note|aria-label|alt|content)="([^"]*)"', src_html)))
 
-check("source: title carries 'softspot studio'", "<title>softspot studio — Comfort for Every Sense.</title>" in src_html)
-check("source: header/footer wordmark is 'softspot studio' (wm-a + wm-b)",
-      src_html.count('class="wm-a">softspot</span> <span class="wm-b">studio</span>') >= 2)
-check("source: zero cc1825.github.io links anywhere", "cc1825.github.io" not in src_all)
-check("source: only external link is the live Mommy English shop",
-      sorted(set(re.findall(r"https?://[^'\"\s)]+", src_all))) == ["https://little-steps-english-kit.vercel.app/?lang=ko"],
-      sorted(set(re.findall(r"https?://[^'\"\s)]+", src_all))))
-for word in ["무자극", "힐링", "Structure Lens", "브런치"]:
-    check(f"source: tone guard — no '{word}'", word not in src_text)
-check("source: brand essence present", "Comfort for Every Sense" in src_html and "Quietly Cool, Beautifully Odd" in src_html)
-check("source: palette tokens exactly Warm Ivory / Charcoal / Stone / Dusty Lilac",
-      all(x in src_css for x in ["#FAF7F2", "#F3EEE6", "#23211F", "#7C766E", "#E7E1D8", "#A894B5", "#8F799E"]))
-check("source: no external font/CDN/script URLs (self-hosted only)",
-      not re.search(r"@import|fonts\.googleapis|cdn\.|unpkg|jsdelivr", src_all))
-check("source: no localStorage of any secret; only language preference key",
-      "localStorage.setItem(STORE_KEY" in src_js and "softspot.lang" in src_js)
+S_PATH = re.search(r'<path id="S-shape" d="([^"]+)"', open(LOGO_SVG, encoding="utf-8").read()).group(1)
 
-# assets referenced in markup / catalog exist on disk
-refs = set(re.findall(r'(?:src|href)="(assets/[^"]+)"', src_html))
-refs |= set(re.findall(r'"(assets/shots/[^"]+)"', src_cat))
+check("source: title is 'softspot studio — 열어 둔 도구들'", "<title>softspot studio — 열어 둔 도구들</title>" in src_html)
+check("source: Option C S path (exact download SVG, 21-node Bezier) inlined in header + footer (2×)",
+      src_html.count(S_PATH) == 2, src_html.count(S_PATH))
+check("source: Option C lilac O dot (cx 357.9 cy 139.3 r 55, #A894B5) 2×",
+      src_html.count('<circle cx="357.9" cy="139.3" r="55.0" fill="#A894B5"/>') == 2)
+check("source: Option C SVG files copied next to favicon",
+      all(os.path.isfile(os.path.join(APP, "assets", f)) for f in
+          ["softspot_symbol_c_charcoal.svg", "softspot_symbol_c_ivory.svg", "favicon.svg"]))
+check("source: brand wordmark 'softspot studio' (wm-a + wm-b) in header + footer",
+      src_html.count('class="wm-a">softspot</span> <span class="wm-b">studio</span>') == 2)
+check("source: palette — Warm Ivory #FAF7F2 / #F4EFEA · Charcoal #1C1B1A · Dusty Lilac #A894B5",
+      all(x in src_css for x in ["#FAF7F2", "#F4EFEA", "#1C1B1A", "#A894B5"]))
+
+urls_all = sorted(set(re.findall(r"https?://[^'\"\s)<]+", src_all)))
+allowed = sorted([IG, KIT_SHOP, PLAYLIST, YT_API, YT_NOCOOKIE] + [KM + g for g in KMONG])
+check("source: external URLs are only IG · 6 Kmong gigs · kit shop · YouTube playlist/iframe API (lazy)",
+      urls_all == allowed, ["\n".join(["missing " + str(set(allowed) - set(urls_all)), "extra " + str(set(urls_all) - set(allowed))])])
+check("source: zero github.io / pages.dev / netlify app links (무료 직링크 0)",
+      not re.search(r"github\.io|pages\.dev|netlify\.app", src_all))
+check("source: only mailto is kaylakang2323@gmail.com", set(re.findall(r"mailto:([^\"'?]+)", src_all)) == {EMAIL})
+check("source: no external CDN / font / script requests in markup",
+      not re.search(r"@import|fonts\.googleapis|cdn\.|unpkg|jsdelivr|<script[^>]+src=\"http", src_all))
+check("source: no <iframe> / autoplay attribute in initial HTML — BGM player is created only on click",
+      "<iframe" not in src_html and "autoplay" not in src_html)
+
+hrefs_src = sorted(re.findall(r'<a\b[^>]*?href="([^"]+)"', src_html))
+expected_hrefs = sorted(
+    ["#kids", "#top", IG, "mailto:" + EMAIL,  # skip link + header
+     KIT_SHOP, KM + "943630", KM + "1015209", KM + "1015318", KM + "1016266",  # kids selling cards (kit has 2 links)
+     KM + "1015056", KM + "1016460",  # life selling cards
+     IG, "mailto:" + EMAIL, "#top",  # footer
+     PLAYLIST]  # BGM fallback note
+)
+check("source: exactly 15 anchors — skip, header(IG·mailto), 7 sale links (kit 2), footer(3), BGM fallback note",
+      hrefs_src == expected_hrefs, hrefs_src)
+
+# tone guards — strong sales words must be gone
+for w in ["지금 구매", "구매하기", "특가", "놓치지", "할인", "세일", "한정", "마감", "최저가", "베스트", "인기", "지금 바로", "무자극", "힐링", "sale", "BEST", "HOT"]:
+    check(f"tone guard: no '{w}'", w not in visible_src and w not in attrs_src)
+
+# brief copy
+for s in ["필요해서 직접 만들고,", "혹시 쓰실 분 있을까 싶어", "열어 둔 도구들",
+          "Comfort for Every Sense.", "만든 것 20 · 2026년 12월",
+          "아이 · 배움", "나 · 배움", "여행 · 생활", "놀이 · 취미",
+          "아이와 함께 쓰는 아홉 가지", "매일 조금씩, 나를 위한 세 가지", "여행과 일상의 다섯 가지", "놀고 쉬는 세 가지",
+          "《Voyage》", "29,000원~", "크몽에서 보기", "판매 페이지", "39,000원~", "19,000원~", "14,900원~",
+          "포켓몬 스티커북", "별빛 요정 요가", "K-POP 댄스 연습", "데일리 모닝 CNN", "중국어 쉐도잉",
+          "준비 중", "직접 사용 중", "BGM"]:
+    check(f"copy: '{s[:28]}'", s in visible_src or s in attrs_src)
+
+# removed items must be gone
+for gone in ["보이지 않는 구조를 보다", "结构透镜", "Structure Lens", "EP Quiet Afternoon", "Kayla Kang — mywork",
+             "열어 둔 것", "만들어 둔 것들", "출간 준비 중"]:
+    check(f"removed: no '{gone}'", gone not in visible_src and gone not in attrs_src)
+
+# assets exist
+refs = set(re.findall(r'(?:src|href|data-img)=\"(assets/[^\"]+)\"', src_html))
+refs |= set(re.findall(r'url\("(assets/[^"]+)"\)', src_css))
 missing = [r for r in sorted(refs) if not os.path.isfile(os.path.join(APP, r))]
-check(f"source: all {len(refs)} referenced local assets exist", len(missing) == 0, missing)
+check(f"source: all {len(refs)} referenced local assets exist", not missing, missing)
+stray = []
+for r, d, fs in os.walk(os.path.join(APP, "assets")):
+    for f in fs:
+        rel = os.path.relpath(os.path.join(r, f), APP)
+        if rel not in refs and rel not in ("assets/softspot_symbol_c_charcoal.svg", "assets/softspot_symbol_c_ivory.svg"):
+            stray.append(rel)
+check("source: no unused stray assets (store stays light)", not stray, stray)
+check("source: catalog.js removed (static markup only)", not os.path.exists(os.path.join(APP, "catalog.js")))
 
-# ---------------------------------------------------------------- catalog facts (loaded from the page in Playwright below)
-items = []
-by_id = {}
+# BGM static wiring
+check("bgm: playlist id PLAFzZSF_Z9UY in app.js + playlist URL in fallback note",
+      "PLAFzZSF_Z9UY" in src_js and PLAYLIST in src_html)
+check("bgm: lazy YouTube IFrame API + privacy-friendly youtube-nocookie host",
+      YT_API in src_js and YT_NOCOOKIE in src_js and "onYouTubeIframeAPIReady" in src_js)
+check("bgm: button starts OFF in markup (aria-pressed=\"false\", label BGM, note hidden)",
+      'id="bgmToggle" type="button" aria-pressed="false"' in src_html and 'id="bgmNote" role="status" hidden' in src_html)
+check("bgm: fallback note tells the user where to listen if playback fails",
+      "음악을 불러오지 못했어요." in src_html and "유튜브에서 듣기" in src_html)
+
+# font coverage — every character on the page is in a self-hosted font
+from fontTools.ttLib import TTFont
 
 
-def catalog_checks(cat):
-    global items, by_id
-    items = cat["items"]
-    by_id = {it["id"]: it for it in items}
-    check("catalog: 16 items", len(items) == 16, len(items))
-    cats = {}
-    for it in items:
-        cats[it["cat"]] = cats.get(it["cat"], 0) + 1
-    check("catalog: shelves 7 kids / 5 living / 4 play", cats == {"kids": 7, "living": 5, "play": 4}, cats)
-    st = {}
-    for it in items:
-        st[it["status"]] = st.get(it["status"], 0) + 1
-    check("catalog: statuses 1 live / 5 review / 10 soon", st == {"live": 1, "review": 5, "soon": 10}, st)
-    bad_copy = []
-    for it in items:
-        for L in ("ko", "en"):
-            d = it[L]
-            if not (d.get("name") and d.get("sub") and d.get("blurb") and len(d.get("comfort", "")) > 20 and len(d.get("desc", "")) > 40 and len(d.get("includes", [])) >= 4):
-                bad_copy.append((it["id"], L))
-        if len(it["shots"]) < 1 or it["shots"][0] != it["shot"]:
-            bad_copy.append((it["id"], "shots"))
-    check("catalog: every item has full ko/en copy + 4+ includes + shots", not bad_copy, bad_copy)
+def cmap(path):
+    return set(TTFont(os.path.join(APP, path)).getBestCmap().keys())
 
-    # Kmong facts submitted 2026-12-29 + the live kit (#943630)
-    expected_tiers = {
-        "voyage": ("#1015056", ["29,000원", "59,000원", "99,000원"]),
-        "museum": ("#1015209", ["39,000원", "89,000원", "179,000원"]),
-        "history": ("#1015318", ["29,000원", "69,000원", "129,000원"]),
-        "piano": ("#1016266", ["29,000원", "49,000원", "89,000원"]),
-        "table": ("#1016460", ["19,000원", "39,000원", "69,000원"]),
-    }
-    tier_ok = True
-    for pid, (ref, prices) in expected_tiers.items():
-        it = by_id[pid]
-        got = [t["price"]["ko"] for t in it.get("tiers", [])]
-        if it["status"] != "review" or ref not in it["ref"] or got != prices:
-            tier_ok = False
-            print("  tier mismatch", pid, it["status"], it["ref"], got)
-    check("catalog: 5 Kmong review items carry exact 3-tier prices + service numbers", tier_ok)
-    kit = by_id["kit"]
-    check("catalog: kit is the only 'live' item, links to the shop, #943630, 14,900원",
-          kit["status"] == "live" and kit["link"] == "https://little-steps-english-kit.vercel.app/?lang=ko"
-          and "#943630" in kit["ref"] and kit["from"]["ko"] == "14,900원")
+
+cov = cmap("assets/fonts/notosanskr-subset.woff2") | cmap("assets/fonts/quicksand-latin.woff2") | cmap("assets/fonts/cormorant-italic.woff2")
+text_chars = set(c for c in (visible_src + " " + attrs_src) if not c.isspace())
+nb_jamo = set(c for c in text_chars if 0x3130 <= ord(c) <= 0x318F)
+no_glyph = sorted(c for c in text_chars - nb_jamo if ord(c) not in cov)
+check("fonts: every rendered glyph is covered by self-hosted subsets (no tofu)", not no_glyph, "".join(no_glyph))
+check("fonts: no leftover Noto Sans SC subset (@font-face removed)", "Noto Sans SC" not in src_css and not os.path.exists(os.path.join(APP, "assets/fonts/notosanssc-subset.woff2")))
+
+
+# ---------------------------------------------------------------- HTTP checks
+def http_status(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36", "Accept-Language": "ko-KR,ko;q=0.9"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            body = r.read(1500000).decode("utf-8", "ignore")
+            return r.status, r.geturl(), body
+    except Exception as e:
+        return None, url, str(e)
+
+
+for gid, (title_key, low) in KMONG.items():
+    st, final, body = http_status(KM + gid)
+    t = re.search(r"<title>([^<]*)</title>", body or "")
+    lp = re.search(r'lowPrice["\\]*\s*:\s*(\d+)', body or "")
+    ok = st == 200 and bool(t) and title_key in t.group(1) and bool(lp) and int(lp.group(1)) == low and "firstApprovedDateTime" in (body or "")
+    check(f"http: Kmong #{gid} → 200 · '{title_key}' · lowPrice {low}", ok,
+          (st, t.group(1) if t else "no <title>", lp.group(1) if lp else None))
+
+st_k, final_k, body_k = http_status(KIT_SHOP)
+check("http: Mommy English kit shop → 200", st_k == 200, f"{st_k} {final_k}")
+st_p, final_p, body_p = http_status(PLAYLIST)
+t_p = re.search(r"<title>([^<]*)</title>", body_p or "")
+check("http: YouTube playlist PLAFzZSF_Z9UY → 200 · 'Quiet Afternoon'", st_p == 200 and bool(t_p) and "Quiet Afternoon" in t_p.group(1),
+      (st_p, t_p.group(1) if t_p else None))
+st_a, final_a, body_a = http_status(YT_API)
+check("http: YouTube iframe_api → 200", st_a == 200, st_a)
 
 # ---------------------------------------------------------------- browser
 srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1", "--directory", APP],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1.1)
 
-errors_all = []
-shots_taken = []
+IMAGES_JS = """() => Array.from(document.images).filter(i => i.getAttribute('src')).map(i => ({src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, w: i.naturalWidth}))"""
+OVERFLOW_JS = """() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, iw: window.innerWidth})"""
 
 
-def attach(pg, bucket):
+def attach(pg, bucket, net):
     pg.on("console", lambda m: bucket.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
     pg.on("pageerror", lambda e: bucket.append("pageerror: " + str(e)))
     pg.on("requestfailed", lambda r: bucket.append("requestfailed: " + r.url))
     pg.on("response", lambda r: bucket.append(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)
+    pg.on("request", lambda r: net.append(r.url))
 
 
-VISIBLE_CARDS_JS = """() => Array.from(document.querySelectorAll('.card')).filter(c => c.offsetParent !== null).map(c => c.getAttribute('data-id'))"""
-SHELF_COUNTS_JS = """() => Object.fromEntries(Array.from(document.querySelectorAll('.shelf')).map(s => [s.getAttribute('data-shelf'), {hidden: s.hidden, n: s.querySelectorAll('.card').length, shown: Array.from(s.querySelectorAll('.card')).filter(c => c.offsetParent !== null).length}]))"""
-IMAGES_JS = """() => Array.from(document.images).filter(i => i.getAttribute('src')).map(i => ({src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, w: i.naturalWidth}))"""
-OVERFLOW_JS = """() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, iw: window.innerWidth})"""
+def scroll_all(pg):
+    pg.evaluate("""async () => {
+        const h = document.documentElement.scrollHeight;
+        for (let y = 0; y < h; y += 420) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 45)); }
+        window.scrollTo(0, 0);
+    }""")
+    pg.wait_for_timeout(350)
+
+
+EXPECTED_CATS = [
+    ("kids", "01 아이 · 배움", "아이와 함께 쓰는 아홉 가지", [
+        "《왕초보 엄마표 영어 일주일 완성킷》", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음",
+        "은서의 다국어 놀이터", "스케치모음집", "별빛 요정 요가", "포켓몬 스티커북", "La Galerie de Candy"]),
+    ("self", "02 나 · 배움", "매일 조금씩, 나를 위한 세 가지", ["데일리 모닝 CNN", "중국어 쉐도잉", "조용한 문학 서재"]),
+    ("life", "03 여행 · 생활", "여행과 일상의 다섯 가지", ["《Voyage》", "오늘의 식탁", "오이일기", "PT STUDIO", "태극권 연습"]),
+    ("play", "04 놀이 · 취미", "놀고 쉬는 세 가지", ["K-POP 댄스 연습", "크리스마스 타운", "마음 쉼터"]),
+]
 
 try:
     with sync_playwright() as p:
         browser = p.chromium.launch()
 
-        # ============================================== DESKTOP 1280×800
-        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=1,
-                                  permissions=["clipboard-read", "clipboard-write"])
+        # ============ DESKTOP 1440×900
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
         pg = ctx.new_page()
-        bucket = []
-        errors_all.append(bucket)
-        attach(pg, bucket)
+        bucket, net = [], []
+        attach(pg, bucket, net)
         pg.goto(BASE, wait_until="load", timeout=45000)
         pg.wait_for_timeout(700)
-        pg.evaluate("document.documentElement.style.scrollBehavior = 'auto'")
+        scroll_all(pg)
 
-        catalog_checks(pg.evaluate("window.SOFTSPOT_CATALOG"))
+        check("desktop: zero console errors / 404 / failed requests", not bucket, bucket)
+        check("desktop: zero external network requests before BGM is pressed (all local)",
+              all(u.startswith(BASE) for u in net), [u for u in net if not u.startswith(BASE)][:5])
 
-        check("desktop: default language is KR (html lang=ko)", pg.evaluate("document.documentElement.lang") == "ko")
-        check("desktop: <title>", pg.title() == "softspot studio — Comfort for Every Sense.", pg.title())
-
-        head = pg.evaluate("""() => ({
-            brand: (document.querySelector('.brand')||{}).innerText ? document.querySelector('.brand').innerText.replace(/\\s+/g,' ').trim() : '',
-            symInHeader: !!document.querySelector('.brand-sym path') && !!document.querySelector('.brand-sym circle'),
-            symDot: (document.querySelector('.brand-sym circle')||{}).getAttribute ? document.querySelector('.brand-sym circle').getAttribute('fill') : '',
-            nav: Array.from(document.querySelectorAll('.nav a')).map(a => a.innerText.trim()),
-            navVisible: Array.from(document.querySelectorAll('.nav a')).every(a => a.offsetParent !== null),
-            langBtns: Array.from(document.querySelectorAll('.lang-btn')).map(b => b.innerText.trim() + ':' + b.getAttribute('aria-pressed')),
-            h1: document.querySelector('.hero-title').innerText.replace(/\\s+/g,' ').trim(),
-            kicker: document.querySelector('.hero .kicker').innerText.trim(),
-            cta: document.querySelector('.hero-cta .btn').innerText.replace(/\\s+/g,' ').trim(),
-            ko: document.querySelector('.hero-ko').innerText.trim(),
-            attitude: document.querySelector('.hero-attitude').innerText.replace(/\\s+/g,' ').trim(),
-            footCredit: document.querySelector('.foot-credit').innerText.trim(),
-            footEmail: document.querySelector('#copyMail span').innerText.trim(),
-            footBrand: document.querySelector('.foot-brand').innerText.replace(/\\s+/g,' ').trim(),
-            footEss: document.querySelector('.foot-ess').innerText.trim(),
-            wallTiles: document.querySelectorAll('.hero-wall .tile').length,
+        data = pg.evaluate("""() => ({
+            h1: document.querySelector('.intro-title').innerText.replace(/\\s+/g,' ').trim(),
+            meta: document.querySelector('.intro-meta').innerText.replace(/\\s+/g,' ').trim(),
+            wm: document.querySelector('.brand .wm').innerText.replace(/\\s+/g,' ').trim(),
+            symHeader: (() => { const s = document.querySelector('.brand-sym'); const r = s.getBoundingClientRect(); return {w: r.width, h: r.height, path: s.querySelector('path').getAttribute('d').length, fill: s.querySelector('circle').getAttribute('fill')}; })(),
+            symFoot: (() => { const s = document.querySelector('.foot-sym'); const r = s.getBoundingClientRect(); return {w: r.width, h: r.height, circle: s.querySelector('circle').getAttribute('fill')}; })(),
+            contact: Array.from(document.querySelectorAll('.contact a')).map(a => a.getAttribute('href') + ' | ' + a.innerText.trim()),
+            cats: Array.from(document.querySelectorAll('.shelf')).map(s => ({
+                id: s.id,
+                title: s.querySelector('.sec-title').innerText.replace(/\\s+/g,' ').trim(),
+                side: s.querySelector('.sec-side').innerText.trim(),
+                tint: s.classList.contains('shelf--tint'),
+                cards: Array.from(s.querySelectorAll('.card')).map(c => {
+                    const btn = c.querySelector('.card-btn');
+                    const main = c.querySelector('.card-link--main');
+                    const alt = c.querySelector('.card-link--alt');
+                    const st = c.querySelector('.card-status');
+                    return {
+                        sale: c.classList.contains('card--sale'),
+                        title: c.querySelector('.card-name').innerText.trim(),
+                        line: c.querySelector('.card-line').innerText.trim(),
+                        price: c.querySelector('.card-price') ? c.querySelector('.card-price').innerText.trim() : null,
+                        mainHref: main ? main.getAttribute('href') : null,
+                        mainText: main ? main.innerText.replace(/\\s+/g,' ').trim() : null,
+                        mainTarget: main ? main.getAttribute('target') : null,
+                        mainRel: main ? main.getAttribute('rel') : null,
+                        altHref: alt ? alt.getAttribute('href') : null,
+                        altText: alt ? alt.innerText.replace(/\\s+/g,' ').trim() : null,
+                        status: st ? st.innerText.trim() : null,
+                        statusCls: st ? st.className : null,
+                        img: c.querySelector('.card-thumb img') ? c.querySelector('.card-thumb img').getAttribute('src') : null,
+                        hasDialog: btn.hasAttribute('aria-haspopup'),
+                        note: btn.dataset.note || null,
+                        anchors: c.querySelectorAll('a').length,
+                        html: c.innerHTML.length,
+                    };
+                }),
+            })),
+            bgm: (() => { const b = document.getElementById('bgmToggle'); const host = document.getElementById('bgmPlayer'); return {pressed: b.getAttribute('aria-pressed'), label: b.innerText.trim(), noteHidden: document.getElementById('bgmNote').hidden, iframe: !!document.querySelector('iframe'), ytScript: !!document.getElementById('yt-iframe-api'), hostTag: host ? host.tagName : null}; })(),
+            allA: Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href')),
         })""")
-        check("desktop header: 'softspot studio' wordmark + S+O symbol (lilac dot)", head["brand"] == "softspot studio" and head["symInHeader"] and head["symDot"] == "#A894B5", head["brand"])
-        check("desktop header: KR nav (스토어/패스/소개) + KR/EN toggle visible",
-              head["nav"] == ["스토어", "패스", "소개"] and head["navVisible"] and head["langBtns"] == ["KR:true", "EN:false"], head["nav"])
-        check("hero: H1 'Comfort for Every Sense.'", head["h1"] == "Comfort for Every Sense.", head["h1"])
-        check("hero: kicker wordmark 'softspot studio — Digital Goods'", head["kicker"].lower().startswith("softspot studio") and "digital goods" in head["kicker"].lower(), head["kicker"])
-        check("hero: Korean line + CTA '디지털 도구 둘러보기' + attitude",
-              "모든 감각과 일상에 편안함을 더하는" in head["ko"] and head["cta"].startswith("디지털 도구 둘러보기") and "Quietly Cool, Beautifully Odd." in head["attitude"], head["cta"])
-        check("hero: preview mosaic has 6 real app tiles", head["wallTiles"] == 6, head["wallTiles"])
-        check("footer: softspot studio + essence + 'Curated & built by Kayla Kang' + email",
-              head["footBrand"] == "softspot studio" and head["footEss"] == "Comfort for Every Sense."
-              and head["footCredit"] == "Curated & built by Kayla Kang" and head["footEmail"] == EMAIL, head["footCredit"])
 
-        # hero & catalog screenshots (required deliverables)
-        pg.evaluate("window.scrollTo(0,0)")
-        pg.wait_for_timeout(350)
-        os.makedirs(DL, exist_ok=True)
-        pg.screenshot(path=SHOTS["desktop_hero"])
-        shots_taken.append(SHOTS["desktop_hero"])
-        from PIL import Image as _Im
-        check("shot: desktop hero is 1280×800", _Im.open(SHOTS["desktop_hero"]).size == (1280, 800), _Im.open(SHOTS["desktop_hero"]).size)
+        check("header: wordmark 'softspot studio' + Option C symbol rendered (path + lilac dot)",
+              data["wm"] == "softspot studio" and data["symHeader"]["w"] > 20 and data["symHeader"]["h"] > 30
+              and data["symHeader"]["fill"] == "#A894B5" and data["symHeader"]["path"] > 800, data["symHeader"])
+        check("footer: Option C symbol (ivory) + lilac dot rendered", data["symFoot"]["w"] > 15 and data["symFoot"]["h"] > 25 and data["symFoot"]["circle"] == "#A894B5", data["symFoot"])
+        check("header: Instagram @softspotstudio.kr + Email mailto links",
+              data["contact"] == [IG + " | @softspotstudio.kr", "mailto:" + EMAIL + " | " + EMAIL], data["contact"])
+        check("intro: 3-line intro copy + '만든 것 20 · 2026년 12월'",
+              data["h1"] == "필요해서 직접 만들고, 혹시 쓰실 분 있을까 싶어 열어 둔 도구들." and data["meta"] == "만든 것 20 · 2026년 12월",
+              (data["h1"], data["meta"]))
 
-        # above-the-fold sanity: hero CTA + catalogue strip visible without scroll
-        fold = pg.evaluate("""() => ({
-            ctaBottom: Math.round(document.querySelector('.hero-cta .btn').getBoundingClientRect().bottom),
-            indexTop: Math.round(document.querySelector('.index-row').getBoundingClientRect().top),
-            vh: window.innerHeight
-        })""")
-        check("desktop 1280×800: hero CTA and catalogue strip are above the fold",
-              fold["ctaBottom"] < fold["vh"] and fold["indexTop"] < fold["vh"], fold)
+        cats = data["cats"]
+        check("categories: 4 shelves (아이·배움 9 / 나·배움 3 / 여행·생활 5 / 놀이·취미 3) = 20 cards",
+              [(c["id"], c["title"], c["side"], len(c["cards"])) for c in cats] == [(i, t, s, len(cs)) for i, t, s, cs in EXPECTED_CATS],
+              [(c["id"], c["title"], len(c["cards"])) for c in cats])
+        check("categories: tint alternates ivory / ivory-2 / ivory / ivory-2",
+              [c["tint"] for c in cats] == [False, True, False, True], [c["tint"] for c in cats])
+        check("cards: all 20 titles match the agreed category order",
+              [c["title"] for c in cats[0]["cards"]] == EXPECTED_CATS[0][3] and
+              [c["title"] for c in cats[1]["cards"]] == EXPECTED_CATS[1][3] and
+              [c["title"] for c in cats[2]["cards"]] == EXPECTED_CATS[2][3] and
+              [c["title"] for c in cats[3]["cards"]] == EXPECTED_CATS[3][3],
+              [c["title"] for cat in cats for c in cat["cards"]])
 
-        ov = pg.evaluate(OVERFLOW_JS)
-        check("desktop: zero horizontal overflow (KR)", ov["sw"] <= ov["cw"], ov)
+        all_cards = [c for cat in cats for c in cat["cards"]]
+        sale = [c for c in all_cards if c["sale"]]
+        use = [c for c in all_cards if not c["sale"]]
+        check("selling cards: exactly 6 (kit · museum · history · piano · voyage · table)", len(sale) == 6 and [c["title"] for c in sale] ==
+              ["《왕초보 엄마표 영어 일주일 완성킷》", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음", "《Voyage》", "오늘의 식탁"],
+              [c["title"] for c in sale])
+        sale_expect = {
+            "《왕초보 엄마표 영어 일주일 완성킷》": ("14,900원~", KM + "943630", KIT_SHOP, "판매 페이지 ↗"),
+            "이야기 미술관": ("39,000원~", KM + "1015209", None, None),
+            "은서의 지구 역사 탐험": ("29,000원~", KM + "1015318", None, None),
+            "은서의 피아노 첫걸음": ("29,000원~", KM + "1016266", None, None),
+            "《Voyage》": ("29,000원~", KM + "1015056", None, None),
+            "오늘의 식탁": ("19,000원~", KM + "1016460", None, None),
+        }
+        sale_ok = True
+        for c in sale:
+            pr, href, alt, altt = sale_expect[c["title"]]
+            ok = (c["price"] == pr and c["mainHref"] == href and c["mainText"] == "크몽에서 보기 ↗"
+                  and c["mainTarget"] == "_blank" and "noopener" in (c["mainRel"] or "")
+                  and c["altHref"] == alt and (c["altText"] == altt if alt else c["altText"] is None)
+                  and c["status"] is None and c["anchors"] == (2 if alt else 1))
+            sale_ok = sale_ok and ok
+        check("selling cards: quiet price + '크몽에서 보기 ↗' link (kmong href, new tab) · kit also '판매 페이지 ↗'",
+              sale_ok, [(c["title"], c["price"], c["mainHref"], c["altHref"]) for c in sale])
 
-        # catalogue
-        scroll_to(pg, "#store", 74)
-        pg.wait_for_timeout(350)
-        pg.screenshot(path=SHOTS["desktop_catalog"])
-        shots_taken.append(SHOTS["desktop_catalog"])
-        check("shot: desktop catalog is 1280×800", _Im.open(SHOTS["desktop_catalog"]).size == (1280, 800), _Im.open(SHOTS["desktop_catalog"]).size)
+        check("non-selling cards: 14 buttons → preview modal only (no anchors, no price)",
+              len(use) == 14 and all(c["hasDialog"] and c["anchors"] == 0 and c["price"] is None and c["status"] and c["note"] for c in use),
+              [(c["title"], c["anchors"], c["price"]) for c in use if not c["hasDialog"] or c["anchors"] or c["price"] or not c["status"] or not c["note"]])
+        st_count = {}
+        for c in use:
+            st_count[c["status"]] = st_count.get(c["status"], 0) + 1
+        check("non-selling status labels: 3 준비 중 (스케치모음집·오이일기·K-POP 댄스 연습) / 11 직접 사용 중",
+              st_count == {"준비 중": 3, "직접 사용 중": 11}
+              and [c["title"] for c in use if c["status"] == "준비 중"] == ["스케치모음집", "오이일기", "K-POP 댄스 연습"], st_count)
+        sticker = [c for c in use if c["title"] == "포켓몬 스티커북"][0]
+        check("포켓몬 스티커북: only the quiet '직접 사용 중' label — no link, no price, no Kmong, no pages.dev",
+              sticker["status"] == "직접 사용 중" and sticker["anchors"] == 0 and sticker["price"] is None and "is-use" in sticker["statusCls"]
+              and "스티커" in sticker["line"], sticker)
+        check("one-line descriptions all short (≤ 15 chars without spaces)",
+              all(5 < len(c["line"].replace(" ", "")) <= 15 for c in all_cards), [(c["line"], len(c["line"].replace(" ", ""))) for c in all_cards if not 5 < len(c["line"].replace(" ", "")) <= 15])
 
-        counts = pg.evaluate(SHELF_COUNTS_JS)
-        check("catalog: shelf counts 7/5/4 and ALL shows 16 cards",
-              counts["kids"]["shown"] == 7 and counts["living"]["shown"] == 5 and counts["play"]["shown"] == 4
-              and len(pg.evaluate(VISIBLE_CARDS_JS)) == 16, counts)
+        hrefs = data["allA"]
+        allowed_dom = (IG, KIT_SHOP, PLAYLIST) + tuple(KM + g for g in KMONG)
+        bad = [h for h in hrefs if h.startswith("http") and h not in allowed_dom]
+        check("links: no free app/github.io/pages.dev links anywhere; only IG · 6 Kmong · kit shop · playlist", not bad, bad)
+        check("links: no card in the 14 non-selling cards contains an anchor", all(c["anchors"] == 0 for c in use))
 
-        # filters
-        for fid, n in [("kids", 7), ("living", 5), ("play", 4)]:
-            pg.click(f'.chip[data-filter="{fid}"]')
-            pg.wait_for_timeout(200)
-            vis = pg.evaluate(VISIBLE_CARDS_JS)
-            st = pg.evaluate("""() => Array.from(document.querySelectorAll('.chip')).map(c => c.getAttribute('data-filter') + ':' + c.getAttribute('aria-pressed') + ':' + c.classList.contains('is-active'))""")
-            active_ok = f"{fid}:true:true" in st and f"{fid}:true:true" in st
-            cats_ok = all(len([i for i in items if i["id"] == x]) and by_id[x]["cat"] == fid for x in vis)
-            check(f"filter {fid}: shows exactly {n} cards, only that shelf, chip pressed",
-                  len(vis) == n and cats_ok and active_ok, f"visible={len(vis)}")
-        pg.click('.chip[data-filter="all"]')
-        pg.wait_for_timeout(200)
-        check("filter ALL: back to 16 cards across 3 shelves", len(pg.evaluate(VISIBLE_CARDS_JS)) == 16)
-
-        # images: scroll through whole page so lazy images load, then verify all
-        pg.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        pg.wait_for_timeout(400)
-        pg.evaluate("window.scrollTo(0,0)")
-        pg.wait_for_timeout(600)
-        pg.evaluate("() => document.querySelectorAll('img[loading=lazy]').forEach(i => i.loading = 'eager')")
-        pg.wait_for_timeout(900)
         imgs = pg.evaluate(IMAGES_JS)
         broken = [i for i in imgs if not i["ok"]]
-        check(f"images: all {len(imgs)} page images load (naturalWidth>0)", len(broken) == 0, broken[:5])
+        check(f"images: all {len(imgs)} <img> loaded (20 card thumbnails) — 0 broken", len(imgs) == 20 and not broken, (len(imgs), broken[:5]))
 
-        # -------------------------------------------------- modal flow
-        pg.click('.card[data-id="museum"]')
-        pg.wait_for_timeout(500)
-        m = pg.evaluate("""() => ({
-            hidden: document.getElementById('modal').hidden,
-            role: document.getElementById('sheet').getAttribute('role'),
-            ariaModal: document.getElementById('sheet').getAttribute('aria-modal'),
-            labelledby: document.getElementById('sheet').getAttribute('aria-labelledby'),
-            title: document.getElementById('mTitle').innerText,
-            sub: document.getElementById('mSub').innerText,
-            comfort: document.getElementById('mComfort').innerText,
-            includes: document.querySelectorAll('#mIncludes li').length,
-            thumbs: document.querySelectorAll('#mThumbs .thumb').length,
-            thumbCurrent: document.querySelectorAll('#mThumbs .thumb[aria-current="true"]').length,
-            shot: document.getElementById('mShot').getAttribute('src'),
-            shotOk: document.getElementById('mShot').complete && document.getElementById('mShot').naturalWidth > 0,
-            locked: document.body.classList.contains('is-locked'),
-            focusInSheet: document.getElementById('sheet').contains(document.activeElement),
-            action: (document.querySelector('#mActions a') || {}).getAttribute ? document.querySelector('#mActions a').getAttribute('href') : '',
-            price: document.getElementById('mPrice').innerText.replace(/\\s+/g,' ').trim(),
-        })""")
-        check("modal: opens as a labelled dialog, locks scroll, focuses inside",
-              (not m["hidden"]) and m["role"] == "dialog" and m["ariaModal"] == "true" and m["labelledby"] == "mTitle"
-              and m["locked"] and m["focusInSheet"], m)
-        check("modal(museum): title / comfort / 5 includes / 3 screenshots",
-              m["title"] == "이야기 미술관" and len(m["comfort"]) > 20 and m["includes"] == 5 and m["thumbs"] == 3 and m["thumbCurrent"] == 1, m["title"])
-        check("modal(museum): main shot loaded", m["shotOk"] and m["shot"].endswith("museum.webp"), m["shot"])
-        check("modal(museum): 3 Kmong tiers + service no. in price block",
-              all(x in m["price"] for x in ["#1015209", "39,000원", "89,000원", "179,000원"]), m["price"][:120])
-        check("modal(museum): primary action is mailto with '[이야기 미술관] 문의' subject",
-              m["action"].startswith("mailto:" + EMAIL + "?subject=") and unquote(m["action"].split("subject=")[1]) == "[이야기 미술관] 문의", unquote(m["action"]))
+        fonts = pg.evaluate("() => ({ kr: document.fonts.check('16px \"Noto Sans KR\"'), q: document.fonts.check('16px Quicksand'), c: document.fonts.check('italic 16px Cormorant'), n: document.fonts.size })")
+        check("fonts: self-hosted Quicksand / Noto Sans KR / Cormorant loaded", fonts["kr"] and fonts["q"] and fonts["c"] and fonts["n"] >= 3, fonts)
 
-        # thumbnail switch
-        pg.click('#mThumbs .thumb[data-idx="1"]')
-        pg.wait_for_timeout(250)
-        t2 = pg.evaluate("""() => ({shot: document.getElementById('mShot').getAttribute('src'), ok: document.getElementById('mShot').complete && document.getElementById('mShot').naturalWidth > 0, cur: document.querySelector('#mThumbs .thumb[aria-current="true"]').getAttribute('data-idx')})""")
-        check("modal: thumbnail switches main shot and marks aria-current", t2["shot"].endswith("museum-storybook.webp") and t2["ok"] and t2["cur"] == "1", t2)
-        ov2 = pg.evaluate(OVERFLOW_JS)
-        check("desktop: zero horizontal overflow with modal open", ov2["sw"] <= ov2["cw"], ov2)
+        ov = pg.evaluate(OVERFLOW_JS)
+        check("desktop 1440: zero horizontal overflow", ov["sw"] <= ov["cw"], ov)
 
-        # close via button → focus returns to the card
-        pg.click(".sheet-close")
-        pg.wait_for_timeout(250)
-        after = pg.evaluate("""() => ({hidden: document.getElementById('modal').hidden, locked: document.body.classList.contains('is-locked'), active: document.activeElement && document.activeElement.getAttribute('data-id')})""")
-        check("modal: close button closes and restores focus to the card", after["hidden"] and (not after["locked"]) and after["active"] == "museum", after)
+        # whole sale card is the link (stretched link) · kit's alt link remains separately clickable
+        hit = pg.evaluate("""() => {
+            const out = {};
+            const sale = document.querySelector('.card--sale .card-btn--sale');
+            const nameR = sale.querySelector('.card-name').getBoundingClientRect();
+            const el = document.elementFromPoint(nameR.left + 10, nameR.top + nameR.height / 2);
+            out.nameHit = el && el.className;
+            out.nameHref = el && el.getAttribute ? el.getAttribute('href') : null;
+            const kitAlt = document.querySelector('.card-link--alt');
+            const ar = kitAlt.getBoundingClientRect();
+            const el2 = document.elementFromPoint(ar.left + ar.width / 2, ar.top + ar.height / 2);
+            out.altHit = el2 && el2.className; out.altHref = el2 && el2.getAttribute ? el2.getAttribute('href') : null;
+            return out;
+        }""")
+        check("selling card: the whole card is clickable (stretched main link covers name/thumb) → Kmong #943630",
+              hit["nameHref"] == KM + "943630" and "card-link--main" in (hit["nameHit"] or ""), hit)
+        check("kit card: '판매 페이지 ↗' stays separately clickable above the stretched link → kit shop",
+              hit["altHref"] == KIT_SHOP and "card-link--alt" in (hit["altHit"] or ""), hit)
 
-        # kit → external shop link
-        pg.click('.card[data-id="kit"]')
-        pg.wait_for_timeout(400)
-        k = pg.evaluate("""() => { const a = document.querySelector('#mActions a'); return {href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.innerText.trim(), price: document.getElementById('mPrice').innerText.replace(/\\s+/g,' ').trim()}; }""")
-        check("modal(kit): primary button opens the live shop page in a new tab",
-              k["href"] == "https://little-steps-english-kit.vercel.app/?lang=ko" and k["target"] == "_blank" and "noopener" in k["rel"] and "판매 페이지에서 보기" in k["text"], k)
-        check("modal(kit): price shows own shop 14,900원 + Kmong #943630 24,000원",
-              "14,900원" in k["price"] and "#943630" in k["price"] and "24,000원" in k["price"], k["price"])
+        # BGM defaults
+        check("bgm: starts OFF — aria-pressed=false, label 'BGM', note hidden, no iframe, no YouTube script",
+              data["bgm"] == {"pressed": "false", "label": "BGM", "noteHidden": True, "iframe": False, "ytScript": False, "hostTag": "DIV"}, data["bgm"])
+
+        # modal behaviour (non-selling card)
+        pg.locator(".card-btn[aria-haspopup='dialog']").nth(0).click()  # 은서의 다국어 놀이터
+        pg.wait_for_timeout(450)
+        modal_state = pg.evaluate("""() => ({hidden: document.getElementById('modal').hidden, on: document.getElementById('modal').classList.contains('is-on'),
+            title: document.getElementById('mTitle').textContent, status: document.getElementById('mStatusText').textContent,
+            img: document.getElementById('mImg').getAttribute('src'), imgHidden: document.getElementById('mImg').hidden,
+            note: document.getElementById('mNote').textContent, focus: document.activeElement.className, locked: document.body.classList.contains('is-locked')})""")
+        check("modal: opens on card click with title/status/image/note + focus on close + body locked",
+              (not modal_state["hidden"]) and modal_state["on"] and modal_state["title"] == "은서의 다국어 놀이터" and modal_state["status"] == "직접 사용 중"
+              and modal_state["img"] == "assets/shots/multilingual.webp" and not modal_state["imgHidden"] and len(modal_state["note"]) > 10
+              and "modal-x" in modal_state["focus"] and modal_state["locked"], modal_state)
         pg.keyboard.press("Escape")
-        pg.wait_for_timeout(250)
-        check("modal: Escape closes", pg.evaluate("document.getElementById('modal').hidden"))
-
-        # table → backdrop close + tiers
-        pg.click('.card[data-id="table"]')
         pg.wait_for_timeout(400)
-        tbl = pg.evaluate("document.getElementById('mPrice').innerText.replace(/\\s+/g,' ')")
-        check("modal(table): tiers 19,000 / 39,000 / 69,000원 + #1016460", all(x in tbl for x in ["#1016460", "19,000원", "39,000원", "69,000원"]), tbl[:140])
-        pg.mouse.click(18, 18)  # backdrop area (top-left outside the sheet)
-        pg.wait_for_timeout(250)
+        check("modal: Esc closes and returns focus to the card",
+              pg.evaluate("document.getElementById('modal').hidden") and "card-btn" in pg.evaluate("document.activeElement.className"))
+
+        pg.locator(".card-btn[aria-haspopup='dialog']").nth(2).click()  # 별빛 요정 요가
+        pg.wait_for_timeout(450)
+        pg.locator(".modal-bg").click(position={"x": 8, "y": 8})
+        pg.wait_for_timeout(400)
         check("modal: backdrop click closes", pg.evaluate("document.getElementById('modal').hidden"))
 
-        # every item opens a complete, loaded sheet
-        all_ok = True
-        detail = []
-        for it in items:
-            pg.evaluate("(id) => { document.documentElement.style.scrollBehavior='auto'; const c = document.querySelector('.card[data-id=\"'+id+'\"]'); c.scrollIntoView({block:'center'}); }", it["id"])
-            pg.wait_for_timeout(120)
-            pg.click(f'.card[data-id="{it["id"]}"]')
-            pg.wait_for_timeout(300)
-            r = pg.evaluate("""() => ({t: document.getElementById('mTitle').innerText, c: document.getElementById('mComfort').innerText, n: document.querySelectorAll('#mIncludes li').length, ok: document.getElementById('mShot').complete && document.getElementById('mShot').naturalWidth > 0, acts: document.querySelectorAll('#mActions .btn').length, hidden: document.getElementById('modal').hidden})""")
-            if r["hidden"] or r["t"] != it["ko"]["name"] or len(r["c"]) < 20 or r["n"] < 4 or not r["ok"] or r["acts"] < 2:
-                all_ok = False
-                detail.append((it["id"], r["t"], r["n"], r["ok"], r["acts"]))
-            pg.keyboard.press("Escape")
-            pg.wait_for_timeout(120)
-        check("modal: all 16 items open with name, Comfort Point, 4+ includes, loaded shot, 2+ actions", all_ok, detail)
-
-        # copy email → toast + clipboard
-        pg.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        pg.wait_for_timeout(300)
-        pg.click("#copyMail")
-        pg.wait_for_timeout(350)
-        toast = pg.evaluate("({txt: document.getElementById('toast').innerText.trim(), on: document.getElementById('toast').classList.contains('is-on')})")
-        clip = ""
-        try:
-            clip = pg.evaluate("navigator.clipboard.readText()")
-        except Exception as e:
-            clip = "ERR " + str(e)
-        check("copy email: toast appears ('복사했어요') and clipboard holds the address",
-              toast["on"] and "복사" in toast["txt"] and clip == EMAIL, f"toast={toast['txt']!r} clip={clip!r}")
-
-        # EN toggle
+        # full-page screenshot 1440×900
         pg.evaluate("window.scrollTo(0,0)")
-        pg.wait_for_timeout(200)
-        pg.click('.lang-btn[data-lang="en"]')
-        pg.wait_for_timeout(400)
-        en = pg.evaluate("""() => ({
-            lang: document.documentElement.lang,
-            nav: Array.from(document.querySelectorAll('.nav a')).map(a => a.innerText.trim()),
-            h1: document.querySelector('.hero-title').innerText.replace(/\\s+/g,' ').trim(),
-            sub: document.querySelector('.hero-ko').innerText.trim(),
-            cta: document.querySelector('.hero-cta .btn').innerText.replace(/\\s+/g,' ').trim(),
-            first: document.querySelector('.card .card-name').innerText.trim(),
-            n: Array.from(document.querySelectorAll('.card')).filter(c => c.offsetParent !== null).length,
-            shelf: document.querySelector('.shelf-cat').innerText.trim(),
-            pass: document.querySelector('.pass-title').innerText.replace(/\\s+/g,' ').trim(),
-            about: document.querySelector('.about-title').innerText.replace(/\\s+/g,' ').trim(),
-            foot: document.querySelector('.foot-credit').innerText.trim(),
-            langBtns: Array.from(document.querySelectorAll('.lang-btn')).map(b => b.innerText.trim() + ':' + b.getAttribute('aria-pressed')),
-            title: document.title,
-            over: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        })""")
-        check("EN toggle: html lang, nav, hero, CTA, cards all switch to English",
-              en["lang"] == "en" and en["nav"] == ["Store", "Pass", "About"] and en["h1"] == "Comfort for Every Sense."
-              and en["sub"].startswith("Small digital tools") and en["cta"].startswith("Browse the tools")
-              and en["first"] == "Story Museum" and en["n"] == 16 and en["langBtns"] == ["KR:false", "EN:true"], en)
-        check("EN toggle: pass / about / footer / title switched, layout still fits 1280",
-              en["pass"].startswith("Pick one") and en["about"].startswith("Comfort is not giving in") and en["foot"] == "Curated & built by Kayla Kang"
-              and "softspot studio" in en["title"] and en["over"], en["title"])
-        pg.screenshot(path="/workspace/tmp/softspot_work/en_hero_final.png")
-        scroll_to(pg, "#store", 74)
-        pg.screenshot(path="/workspace/tmp/softspot_work/en_store_final.png")
-        pg.wait_for_timeout(200)
-
-        # EN modal check + filter still works
-        pg.click('.card[data-id="yoga"]')
-        pg.wait_for_timeout(400)
-        em = pg.evaluate("""() => ({t: document.getElementById('mTitle').innerText, c: document.getElementById('mComfort').innerText, p: document.getElementById('mPrice').innerText.replace(/\\s+/g,' '), a: document.querySelector('#mActions a').innerText.trim(), href: document.querySelector('#mActions a').getAttribute('href')})""")
-        check("EN modal(soon item): English title/comfort/note, mailto subject in English",
-              em["t"] == "Starlight Fairy Yoga" and "Instead of closing the app at bedtime" in em["c"] and "Price and shop are being prepared" in em["p"]
-              and "Email to ask" in em["a"] and unquote(em["href"].split("subject=")[1]) == "[Starlight Fairy Yoga] Inquiry", em["t"])
-        pg.keyboard.press("Escape")
-        pg.wait_for_timeout(200)
-
-        # reload → EN persisted
-        pg.reload(wait_until="load")
-        pg.wait_for_timeout(500)
-        check("EN toggle: language choice persists after reload", pg.evaluate("document.documentElement.lang") == "en")
-        pg.click('.lang-btn[data-lang="ko"]')
         pg.wait_for_timeout(300)
-        check("KR toggle: returns to Korean cleanly", pg.evaluate("document.documentElement.lang") == "ko" and pg.evaluate("document.querySelector('.card .card-name').innerText.trim()") == "이야기 미술관")
-        check("desktop run: zero console errors / failed requests / 404s", len(bucket) == 0, bucket[:5])
+        os.makedirs(DL, exist_ok=True)
+        pg.screenshot(path=SHOT_DESKTOP, full_page=True)
+        from PIL import Image as _Im
+        ds = _Im.open(SHOT_DESKTOP).size
+        check("shot: desktop full page saved at downloads/softspot_v3_desktop_1230.png (1440 wide, full height)",
+              ds[0] == 1440 and ds[1] > 2500, ds)
+
+        # ------- BGM real click (network): loads API · creates playlist iframe · playing state OR graceful fallback note
+        pg.click("#bgmToggle")
+        bgm_ev = None
+        for _ in range(14):
+            pg.wait_for_timeout(1000)
+            bgm_ev = pg.evaluate("""() => { const b = document.getElementById('bgmToggle'); const h = document.getElementById('bgmPlayer'); const f = h && h.tagName === 'IFRAME' ? h : null;
+                return {pressed: b.getAttribute('aria-pressed'), label: b.innerText.trim(), cls: b.className,
+                        noteHidden: document.getElementById('bgmNote').hidden, iframe: !!f, src: f ? f.src : '',
+                        ytScript: !!document.getElementById('yt-iframe-api')}; }""")
+            if bgm_ev["pressed"] == "true" or not bgm_ev["noteHidden"]:
+                break
+        yt_reqs = [u for u in net if "youtube" in u]
+        check("bgm(real): first click lazy-loads iframe_api + creates YouTube playlist iframe (list=PLAFzZSF_Z9UY, listType=playlist)",
+              bgm_ev["ytScript"] and bgm_ev["iframe"] and "list=PLAFzZSF_Z9UY" in bgm_ev["src"] and "listType=playlist" in bgm_ev["src"]
+              and any("iframe_api" in u for u in yt_reqs), (bgm_ev["ytScript"], bgm_ev["src"][:200], len(yt_reqs)))
+        played = bgm_ev["pressed"] == "true"
+        if played:
+            check("bgm(real): YouTube started playing → button ON ('BGM 켜짐', aria-pressed=true)", True, bgm_ev)
+        else:
+            check("bgm(real): this host is blocked by YouTube's bot-check → button falls back OFF + note visible with playlist link",
+                  bgm_ev["pressed"] == "false" and bgm_ev["noteHidden"] is False and bgm_ev["label"] == "BGM",
+                  {"label": bgm_ev["label"], "noteHidden": bgm_ev["noteHidden"]})
+        report["bgm_real"] = {"played": played, "state": bgm_ev, "yt_requests": len(yt_reqs)}
         ctx.close()
 
-        # ============================================== TABLET 820×1180
-        ctx = browser.new_context(viewport={"width": 820, "height": 1180}, device_scale_factor=1)
-        pg = ctx.new_page()
-        bucket = []
-        errors_all.append(bucket)
-        attach(pg, bucket)
-        pg.goto(BASE, wait_until="load", timeout=45000)
-        pg.wait_for_timeout(600)
-        pg.evaluate("document.documentElement.style.scrollBehavior = 'auto'")
-        ov = pg.evaluate(OVERFLOW_JS)
-        check("tablet 820: zero horizontal overflow (KR)", ov["sw"] <= ov["cw"], ov)
-        check("tablet: 16 cards / 3 shelves render", pg.evaluate("document.querySelectorAll('.card').length") == 16)
-        pg.click('.chip[data-filter="play"]')
-        pg.wait_for_timeout(200)
-        check("tablet: filter PLAY / MEDIA shows 4", len(pg.evaluate(VISIBLE_CARDS_JS)) == 4)
-        pg.click('.chip[data-filter="all"]')
-        pg.wait_for_timeout(150)
-        pg.evaluate("document.querySelector('.card[data-id=\"voyage\"]').scrollIntoView({block:'center'})")
-        pg.click('.card[data-id="voyage"]')
-        pg.wait_for_timeout(450)
-        fit = pg.evaluate("""() => { const r = document.getElementById('sheet').getBoundingClientRect(); return {l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth}; }""")
-        check("tablet: detail sheet fits inside 820×1180, no page overflow", fit["l"] >= 0 and fit["r"] <= fit["vw"] and fit["t"] >= 0 and fit["b"] <= fit["vh"] and fit["sw"] <= fit["vw"], fit)
-        pg.keyboard.press("Escape")
-        pg.click('.lang-btn[data-lang="en"]')
-        pg.wait_for_timeout(350)
-        ov = pg.evaluate(OVERFLOW_JS)
-        check("tablet: zero horizontal overflow (EN)", ov["sw"] <= ov["cw"], ov)
-        check("tablet run: zero console errors / failed requests / 404s", len(bucket) == 0, bucket[:5])
-        ctx.close()
+        # ------- BGM logic with a mock YT player (deterministic: play → pause → resume → error)
+        ctx2 = browser.new_context(viewport={"width": 1440, "height": 900})
+        pg2 = ctx2.new_page()
+        pg2.route("**/youtube.com/**", lambda route: route.abort())
+        pg2.route("**/youtube-nocookie.com/**", lambda route: route.abort())
+        pg2.add_init_script("""
+            window.__ytCalls = [];
+            window.YT = { Player: function (el, opts) {
+                var self = this;
+                window.__ytOpts = opts;
+                self.getPlayerState = function () { return window.__ytState === undefined ? -1 : window.__ytState; };
+                self.playVideo = function () { window.__ytCalls.push('playVideo'); };
+                self.pauseVideo = function () { window.__ytCalls.push('pauseVideo'); };
+                setTimeout(function () { if (opts.events.onReady) opts.events.onReady({ target: self }); }, 0);
+            } };
+        """)
+        pg2.goto(BASE, wait_until="load", timeout=45000)
+        pg2.wait_for_timeout(400)
+        pg2.click("#bgmToggle")
+        pg2.wait_for_timeout(200)
+        s1 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), calls: window.__ytCalls.slice(), vars: window.__ytOpts && window.__ytOpts.playerVars, host: window.__ytOpts && window.__ytOpts.host})")
+        check("bgm(mock): click creates player with playlist vars (list, listType, loop, autoplay) on youtube-nocookie + calls playVideo",
+              s1["vars"] and s1["vars"].get("list") == "PLAFzZSF_Z9UY" and s1["vars"].get("listType") == "playlist" and s1["vars"].get("loop") == 1
+              and "playVideo" in s1["calls"] and s1["host"] == YT_NOCOOKIE and s1["pressed"] == "false", s1)
+        pg2.evaluate("() => window.__ytOpts.events.onStateChange({ data: 1 })")  # PLAYING
+        pg2.wait_for_timeout(120)
+        s2 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), cls: document.getElementById('bgmToggle').className})")
+        check("bgm(mock): PLAYING state → button ON ('BGM 켜짐', aria-pressed=true, is-on)", s2["pressed"] == "true" and s2["label"] == "BGM 켜짐" and "is-on" in s2["cls"], s2)
+        pg2.evaluate("() => { window.__ytState = 1; }")
+        pg2.click("#bgmToggle")
+        pg2.wait_for_timeout(150)
+        s3 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), calls: window.__ytCalls.slice()})")
+        check("bgm(mock): second click pauses (pauseVideo) → button OFF ('BGM', aria-pressed=false)",
+              s3["pressed"] == "false" and s3["label"] == "BGM" and s3["calls"][-1] == "pauseVideo", s3)
+        pg2.evaluate("() => { window.__ytState = 2; }")
+        pg2.click("#bgmToggle")
+        pg2.wait_for_timeout(120)
+        s4 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), calls: window.__ytCalls.slice()})")
+        pg2.evaluate("() => window.__ytOpts.events.onStateChange({ data: 1 })")
+        pg2.wait_for_timeout(120)
+        s5 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim()})")
+        check("bgm(mock): third click resumes (playVideo) → loading → PLAYING → ON again",
+              s4["calls"][-1] == "playVideo" and s4["label"] == "BGM …" and s5["pressed"] == "true" and s5["label"] == "BGM 켜짐", (s4, s5))
+        pg2.evaluate("() => window.__ytOpts.events.onError({ data: 150 })")  # error → fallback
+        pg2.wait_for_timeout(120)
+        s6 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), noteHidden: document.getElementById('bgmNote').hidden, noteText: document.getElementById('bgmNote').innerText.trim(), noteLink: document.querySelector('#bgmNote a').getAttribute('href')})")
+        check("bgm(mock): player error → button OFF + fallback note visible with '유튜브에서 듣기 ↗' → playlist",
+              s6["pressed"] == "false" and s6["label"] == "BGM" and s6["noteHidden"] is False and "유튜브에서 듣기" in s6["noteText"] and s6["noteLink"] == PLAYLIST, s6)
+        ctx2.close()
 
-        # ============================================== MOBILE 390×844
-        ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
-        pg = ctx.new_page()
-        bucket = []
-        errors_all.append(bucket)
-        attach(pg, bucket)
-        pg.goto(BASE, wait_until="load", timeout=45000)
-        pg.wait_for_timeout(700)
-        pg.evaluate("document.documentElement.style.scrollBehavior = 'auto'")
-        ov = pg.evaluate(OVERFLOW_JS)
-        check("mobile 390: zero horizontal overflow at load (KR)", ov["sw"] <= ov["cw"], ov)
-        pg.screenshot(path=SHOTS["mobile"])
-        shots_taken.append(SHOTS["mobile"])
-        check("shot: mobile is 390×844", _Im.open(SHOTS["mobile"]).size == (390, 844), _Im.open(SHOTS["mobile"]).size)
-        mh = pg.evaluate("""() => ({
-            brand: document.querySelector('.brand').innerText.replace(/\\s+/g,' ').trim(),
-            h1: document.querySelector('.hero-title').innerText.replace(/\\s+/g,' ').trim(),
-            sub: document.querySelector('.hero-ko').innerText.trim(),
-            cta: document.querySelector('.hero-cta .btn').innerText.replace(/\\s+/g,' ').trim(),
-            ctaBottom: Math.round(document.querySelector('.hero-cta .btn').getBoundingClientRect().bottom),
-            vh: innerHeight,
-            brandVisible: document.querySelector('.brand').getBoundingClientRect().width > 0,
-            lang: document.documentElement.lang,
+        # ============ TABLET 820×1180 overflow
+        ctx3 = browser.new_context(viewport={"width": 820, "height": 1180}, device_scale_factor=1)
+        pg3 = ctx3.new_page()
+        b3, n3 = [], []
+        attach(pg3, b3, n3)
+        pg3.goto(BASE, wait_until="load")
+        pg3.wait_for_timeout(500)
+        ov2 = pg3.evaluate(OVERFLOW_JS)
+        cols3 = pg3.evaluate("() => getComputedStyle(document.querySelector('.card-grid')).gridTemplateColumns.split(' ').length")
+        check("tablet 820: zero horizontal overflow, 3-column cards, no console errors", ov2["sw"] <= ov2["cw"] and cols3 == 3 and not b3, (ov2, cols3, b3[:3]))
+        ctx3.close()
+
+        # ============ MOBILE 390×844
+        ctx4 = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        pg4 = ctx4.new_page()
+        b4, n4 = [], []
+        attach(pg4, b4, n4)
+        pg4.goto(BASE, wait_until="load", timeout=45000)
+        pg4.wait_for_timeout(600)
+        scroll_all(pg4)
+        imgs4 = pg4.evaluate(IMAGES_JS)
+        check("mobile 390: all 20 images loaded, zero console errors", len(imgs4) == 20 and not [i for i in imgs4 if not i["ok"]] and not b4, ([i for i in imgs4 if not i["ok"]][:3], b4[:3]))
+        ov4 = pg4.evaluate(OVERFLOW_JS)
+        check("mobile 390: zero horizontal overflow", ov4["sw"] <= ov4["cw"], ov4)
+        mats = pg4.evaluate("""() => ({
+            contactTop: Math.round(document.querySelector('.contact').getBoundingClientRect().top),
+            brandBottom: Math.round(document.querySelector('.brand').getBoundingClientRect().bottom),
+            cols: getComputedStyle(document.querySelector('.card-grid')).gridTemplateColumns.split(' ').length,
+            bgmInside: (() => { const r = document.getElementById('bgmToggle').getBoundingClientRect(); return r.right <= window.innerWidth && r.width > 20; })(),
+            linksInside: Array.from(document.querySelectorAll('.card-link,.card-price')).every(b => { const r = b.getBoundingClientRect(); return r.right <= window.innerWidth + 0.5; }),
+            tiny: Array.from(document.querySelectorAll('.card-name,.card-line,.card-status,.card-price,.card-link,.sec-side')).filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).length
         })""")
-        check("mobile: header wordmark, hero H1, Korean line and CTA all visible above the fold",
-              mh["brand"] == "softspot studio" and mh["h1"] == "Comfort for Every Sense." and "모든 감각과" in mh["sub"]
-              and mh["cta"].startswith("디지털 도구 둘러보기") and mh["ctaBottom"] < mh["vh"] and mh["lang"] == "ko", mh)
+        check("mobile 390: 2-column cards, BGM toggle + price/link rows inside viewport, no text < 12px",
+              mats["cols"] == 2 and mats["bgmInside"] and mats["linksInside"] and mats["tiny"] == 0, mats)
 
-        scroll_to(pg, "#store", 64)
-        pg.wait_for_timeout(250)
-        # chips strip: scrollable inside its own box, page itself never overflows
-        fr = pg.evaluate("""() => { const f = document.getElementById('filters'); return {sw: f.scrollWidth, cw: f.clientWidth, caps: Array.from(f.querySelectorAll('.chip')).map(c => c.getAttribute('data-filter'))}; }""")
-        pg.evaluate("document.getElementById('filters').scrollLeft = 9999")
-        pg.locator('.chip[data-filter="play"]').click()
-        pg.wait_for_timeout(250)
-        vis = pg.evaluate(VISIBLE_CARDS_JS)
-        check("mobile: filter PLAY / MEDIA (4 cards) works from the scrollable chip row",
-              len(vis) == 4 and all(by_id[x]["cat"] == "play" for x in vis) and fr["caps"] == ["all", "kids", "living", "play"], len(vis))
-        ov = pg.evaluate(OVERFLOW_JS)
-        check("mobile: zero horizontal overflow after filtering", ov["sw"] <= ov["cw"], ov)
-        pg.evaluate("document.getElementById('filters').scrollLeft = 0")
-        pg.locator('.chip[data-filter="all"]').click()
-        pg.wait_for_timeout(200)
+        pg4.locator(".card-btn[aria-haspopup='dialog']").nth(2).tap()  # 별빛 요정 요가
+        pg4.wait_for_timeout(450)
+        mob_modal = pg4.evaluate("""() => { const c = document.getElementById('modalCard').getBoundingClientRect(); return {hidden: document.getElementById('modal').hidden, w: Math.round(c.width), left: Math.round(c.left), right: Math.round(c.right), title: document.getElementById('mTitle').textContent, vw: window.innerWidth}; }""")
+        check("mobile 390: modal fits viewport (no horizontal overflow) and opens on tap",
+              (not mob_modal["hidden"]) and mob_modal["left"] >= 0 and mob_modal["right"] <= mob_modal["vw"] and mob_modal["title"] == "별빛 요정 요가", mob_modal)
+        pg4.evaluate("document.querySelector('.modal-x').click()")
+        pg4.wait_for_timeout(400)
 
-        # tap card → bottom sheet
-        pg.evaluate("document.querySelector('.card[data-id=\"kpop\"]').scrollIntoView({block:'center'})")
-        pg.wait_for_timeout(200)
-        pg.locator('.card[data-id="kpop"]').click()
-        pg.wait_for_timeout(500)
-        ms = pg.evaluate("""() => { const s = document.getElementById('sheet').getBoundingClientRect(); return {hidden: document.getElementById('modal').hidden, t: document.getElementById('mTitle').innerText, l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width), b: Math.round(s.bottom), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, thumbs: document.querySelectorAll('#mThumbs .thumb').length, locked: document.body.classList.contains('is-locked')}; }""")
-        check("mobile: card tap opens bottom sheet at full width, locked, no overflow",
-              (not ms["hidden"]) and ms["t"] == "K-POP 댄스 연습" and ms["l"] == 0 and ms["r"] == 390 and ms["b"] <= ms["vh"] + 1 and ms["sw"] <= ms["cw"] and ms["locked"] and ms["thumbs"] == 2, ms)
-        # inner scroll to actions
-        act = pg.evaluate("""() => { const info = document.querySelector('.sheet-info'); info.scrollIntoView; const btn = document.querySelector('#mActions .btn'); btn.scrollIntoView({block:'center'}); const r = btn.getBoundingClientRect(); return {text: btn.innerText.trim(), href: btn.getAttribute('href'), inView: r.top >= 0 && r.bottom <= innerHeight}; }""")
-        check("mobile: action button is reachable by scrolling the sheet; mailto href present",
-              act["inView"] and act["href"].startswith("mailto:") and "[K-POP 댄스 연습] 문의" in unquote(act["href"]), act)
-        pg.locator(".sheet-close").click()
-        pg.wait_for_timeout(250)
-        check("mobile: close button closes sheet and unlocks page", pg.evaluate("document.getElementById('modal').hidden && !document.body.classList.contains('is-locked')"))
+        pg4.evaluate("window.scrollTo(0,0)")
+        pg4.wait_for_timeout(300)
+        pg4.screenshot(path=SHOT_MOBILE, full_page=True)
+        ms = _Im.open(SHOT_MOBILE).size
+        check("shot: mobile full page saved at downloads/softspot_v3_mobile_1230.png (780px @2x = 390 CSS wide, full height)",
+              ms[0] in (390, 780) and ms[1] > 2500, ms)
+        ctx4.close()
 
-        # mobile EN no overflow
-        pg.evaluate("window.scrollTo(0,0)")
-        pg.locator('.lang-btn[data-lang="en"]').click()
-        pg.wait_for_timeout(400)
-        ov = pg.evaluate(OVERFLOW_JS)
-        check("mobile: zero horizontal overflow (EN)", ov["sw"] <= ov["cw"], ov)
-        check("mobile run: zero console errors / failed requests / 404s", len(bucket) == 0, bucket[:5])
-        ctx.close()
-
-        # ============================================== final error sweep
-        total_errs = [e for b in errors_all for e in b]
-        check("all runs: zero console errors / pageerrors / failed requests / HTTP 4xx–5xx", len(total_errs) == 0, total_errs[:6])
         browser.close()
+except Exception as e:
+    check("run: verification script completed", False, repr(e))
 finally:
     srv.terminate()
-    try:
-        srv.wait(timeout=3)
-    except Exception:
-        pass
 
-# shots exist
-for k, path in SHOTS.items():
-    check(f"deliverable shot exists: {os.path.basename(path)}", os.path.isfile(path) and os.path.getsize(path) > 20000,
-          (os.path.getsize(path) // 1024 if os.path.isfile(path) else "missing"))
-
-report["total"] = len(report["checks"])
-report["passed"] = report["total"] - report["fail"]
-print("\n==== SUMMARY: %d / %d PASS, %d FAIL ====" % (report["passed"], report["total"], report["fail"]))
+total = len(report["checks"])
+print(f"\n== {total - report['fail']} / {total} PASS ==")
+report["total"] = total
+report["passed"] = total - report["fail"]
 os.makedirs(os.path.dirname(RESULT_JSON), exist_ok=True)
-with open(RESULT_JSON, "w", encoding="utf-8") as f:
-    json.dump(report, f, ensure_ascii=False, indent=2)
+json.dump(report, open(RESULT_JSON, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 sys.exit(1 if report["fail"] else 0)
