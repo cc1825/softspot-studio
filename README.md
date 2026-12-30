@@ -3,6 +3,22 @@
 `softspot studio` 상점 페이지를 **종류별(카테고리) 쇼룸 v3 + 플로팅 유튜브 미니 플레이어**로 개편한 버전.
 (v1 16종 상점은 `work/softspot-store-v1-backup/`, v2 담백한 3단 쇼룸은 git 이력 `89970ff` + 워크트리 이전 상태에 있음.)
 
+## 2026-12-30 저녁 반영분 (아이 이름 빼기 · 20개 상세 모달 캐러셀 · '더 보기' 통일)
+### 1) 아이 이름 빼기 — 공개 페이지 `은서` 10곳 → 0건
+- `은서의 지구 역사 탐험` → **`지구 역사 탐험`**, `은서의 피아노 첫걸음` → **`피아노 첫걸음`**, `은서의 다국어 놀이터` → **`다국어 놀이터`** (카드 제목), 모달 메모 `은서가 …` → **`아이가 …`**, `La Galerie de Candy` 한 줄 `은서의 3D 개인전` → **`아이의 3D 개인전`**. 카드 제목 `La Galerie de Candy` 자체는 그대로.
+- 그림 안에 비치던 `은서`·`Candy` 표기도 새 캡처에서 가려 교체: 미술관 `아이 시점`, 다국어 `다국어 놀이터`·`안녕, 아이!`, 개인전 `아이`. 기존 `multilingual.webp`·`galerie.webp`·`history.webp`(이름이 찍혀 있던 커버)도 새 컷으로 교체.
+- verify.py: `index.html`에 `은서` 0건 검사 추가.
+
+### 2) 상세 모달 캐러셀 — 20개 카드 전부
+- 20개 카드 모두 탭 → **상세 모달 먼저**. 판매 6개도 카드 본문 클릭 시 크몽으로 바로 이동하지 않음(stretched link 제거). 외부 링크는 모달 안쪽에만.
+- 바깥 카드 하단은 20개 모두 **왼쪽 = 가격(판매 6) 또는 `• 직접 사용 중`(사용 14), 오른쪽 = `더 보기 →`** 로 통일. 바깥 그리드에서 `크몽에서 보기` · `판매 페이지` 링크 제거.
+- 모달 이미지 캐러셀(앱별 2~4장 · 960×600 WebP): 좌우 화살표 `<` `>` · 하단 점 인디케이터 · `1 / 4` 카운터 · 모바일 가로 스와이프(`scroll-snap-type: x mandatory`) · 키보드 `←`/`→` · 점 클릭 이동. 첫 슬라이드부터 열림(instant reset).
+- 상세 설명: 앱 소개 2문장 + **주요 기능 3~4개** + 상태(`판매 중` / `직접 사용 중`) + 판매 6종은 가격과 **`더 보기 ↗`** 버튼(각 크몽 gig 새 창, `aria-label`에 "크몽 상품 페이지로 이동 (새 창)"), 완성킷은 **`판매 페이지 ↗`** 보조 버튼. 사용 카드 14개(포켓몬 스티커북 포함)는 가격·외부 링크 0.
+- 카드 데이터는 `data-title · data-line · data-status · data-status-label · data-price · data-href · data-shop · data-imgs · data-intro · data-features` 속성.
+- 대표 컷 교체: **이야기 미술관** = 마티스 《춤》이 크게 걸린 밝은 전시실(춤추는 색깔의 방), **다국어 놀이터** = 《비밀의 화원》 명작 챕터북 읽기 페이지. 추가 컷: 미술관 눈빛의 방(보티첼리·모나리자) / 파도와 산수의 방(호쿠사이) / 밤빛 축제의 방(르누아르·드가), 다국어 놀이터 명작 챕터북 서가·목차·2쪽. 그 밖의 앱은 기존 커버(가장 매력적인 장면) 유지 + 새 서브 화면 추가.
+- `assets/shots/` **64장** WebP 960×600(커버 20 + 추가 44) · 약 2.1MB. `assets/fonts/notosanskr-subset.woff2` 471자(60.5KB) 재서브셋.
+- verify.py 갱신 → **149 / 149 PASS**. 스크린샷: `downloads/softspot_modal_carousel_desktop_1230.png`(이야기 미술관 모달, 1440×900) · `downloads/softspot_modal_carousel_mobile_1230.png`(모바일 390 별빛 요정 요가 모달, 780×1688).
+
 ## 2026-12-30 오후 반영분 (미니 플레이어 · 제목 · 이메일 · 상태 · PT STUDIO)
 - **BGM — 숨긴 1×1 `YT.Player` → 플로팅 유튜브 미니 플레이어(A안)**:
   - **기본 닫힘**: `<aside class="bgm-mini" id="bgmMini" ... hidden>`, 페이지 로드 때 외부 요청 0건 · iframe 없음 · `♫ BGM` 버튼 `aria-pressed="false"` · 라벨 `BGM`.
@@ -22,7 +38,7 @@
 - **`열어 둔 것 / 만들어 둔 것들` 2단 → `종류별` 4개 섹션**으로 재편 (총 **20개**):
   | 섹션 | 카드 | 수 |
   |---|---|---|
-  | `01 아이 · 배움` | 왕초보 엄마표 영어 일주일 완성킷 · 이야기 미술관 · 은서의 지구 역사 탐험 · 은서의 피아노 첫걸음 · 은서의 다국어 놀이터 · 스케치모음집 · 별빛 요정 요가 · 포켓몬 스티커북 · La Galerie de Candy | 9 |
+  | `01 아이 · 배움` | 왕초보 엄마표 영어 일주일 완성킷 · 이야기 미술관 · 지구 역사 탐험 · 피아노 첫걸음 · 다국어 놀이터 · 스케치모음집 · 별빛 요정 요가 · 포켓몬 스티커북 · La Galerie de Candy | 9 |
   | `02 나 · 배움` | 데일리 모닝 CNN · 중국어 쉐도잉 · 조용한 문학 서재 | 3 |
   | `03 여행 · 생활` | Voyage · 오늘의 식탁 · 오이일기 · PT STUDIO · 태극권 연습 | 5 |
   | `04 놀이 · 취미` | K-POP 댄스 연습 · 크리스마스 타운 · 마음 쉼터 | 3 |
@@ -36,11 +52,11 @@
   | Voyage | `29,000원~` | https://kmong.com/gig/1015056 | — |
   | 왕초보 엄마표 영어 일주일 완성킷 | `14,900원~` | https://kmong.com/gig/943630 | `판매 페이지 ↗` → https://little-steps-english-kit.vercel.app/?lang=ko |
   | 이야기 미술관 | `39,000원~` | https://kmong.com/gig/1015209 | — |
-  | 은서의 지구 역사 탐험 | `29,000원~` | https://kmong.com/gig/1015318 | — |
-  | 은서의 피아노 첫걸음 | `29,000원~` | https://kmong.com/gig/1016266 | — |
+  | 지구 역사 탐험 | `29,000원~` | https://kmong.com/gig/1015318 | — |
+  | 피아노 첫걸음 | `29,000원~` | https://kmong.com/gig/1016266 | — |
   | 오늘의 식탁 | `19,000원~` | https://kmong.com/gig/1016460 | — |
 
-  각 카드 오른쪽에 조용한 `크몽에서 보기 ↗`. 나머지 14개는 링크 없이 누르면 확대 미리보기 모달.
+  각 카드 오른쪽에 조용한 `더 보기 →`(2026-12-30 저녁 통일 — 20개 모두 누르면 상세 캐러셀 모달).
   - 상태 라벨: **14개 전부 `직접 사용 중`** (다국어 놀이터 · 스케치모음집 · 별빛 요정 요가 · 포켓몬 스티커북 · La Galerie de Candy · 데일리 모닝 CNN · 중국어 쉐도잉 · 조용한 문학 서재 · 오이일기 · PT STUDIO · 태극권 연습 · K-POP 댄스 연습 · 크리스마스 타운 · 마음 쉼터).
 
 ## 톤·자산
@@ -52,8 +68,8 @@
 
 ## 파일
 - `index.html` — 정적 마크업(20개 카드 전부 HTML에 있음 · JS 없이도 보임). 초기본 생성 스크립트는 `tmp/softspot_v3/build.py`(이후 수정은 index.html 직접 반영).
-- `styles.css` — 카테고리 섹션(`.shelf`, `.shelf--tint`), 카드(`.card`, `.card--sale` stretched link), 모달, 헤더 BGM 버튼, 플로팅 미니 플레이어(`.bgm-mini` · `@media (max-width:520px)` 하단 바)
-- `app.js` — 미리보기 모달 + BGM 미니 플레이어(iframe 삽입/제거 토글), 의존성 0
+- `styles.css` — 카테고리 섹션(`.shelf`, `.shelf--tint`), 카드(`.card`, `.card--sale` 가격 표시), 상세 모달 + 캐러셀(`.carousel-track`, `.carousel-slide`, `.carousel-nav`, `.carousel-dots`, `.modal-feats`, `.modal-action`, `.modal-btn`), 헤더 BGM 버튼, 플로팅 미니 플레이어(`.bgm-mini` · `@media (max-width:520px)` 하단 바)
+- `app.js` — 상세 모달(캐러셀 빌드·화살표/점/키보드/스크롤 동기화·포커스 트랩) + BGM 미니 플레이어(iframe 삽입/제거 토글), 의존성 0
 - `verify.py` — 로컬 Playwright 검증 + 스크린샷 캡처
 
 ## 미리보기
@@ -67,9 +83,9 @@ cd work/softspot-store && python3 -m http.server 8798
 export LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu:/workspace/.libs/nspr/usr/lib/x86_64-linux-gnu:/workspace/.libs/nss/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/lib/x86_64-linux-gnu
 python3 work/softspot-store/verify.py
 ```
-- 결과: **135 / 135 PASS** (`tmp/softspot_v3/verify_results.json`).
-- 범위: Option C 경로·원 2곳 / 팔레트 / 외부 URL 화이트리스트·무료 직링크 0 / 새 이메일 4곳·옛 이메일 0 / 톤 가드 / 4섹션·20카드 제목(`Voyage`·`왕초보 엄마표 영어 일주일 완성킷` 괄호 없음) / 20개 전부 `직접 사용 중`·`is-prep` 0 / PT STUDIO 한 줄 문구 / 크몽 6종 200·제목·lowPrice / 완성킷 판매 페이지 200 / 플레이리스트 200 / embed URL 200 / 글리프 커버리지(토푸 0) / 콘솔 에러 0 · 로드 시 외부 요청 0 · 이미지 20/20 · 가로 넘침 0 (1440·820·390) / 판매 카드 전체 클릭 = 크몽 링크 · 완성킷 `판매 페이지 ↗` 별도 클릭 / 모달 열기·Esc·배경 클릭·모바일 탭 / **BGM**: 기본 OFF·미니 플레이어 hidden · 클릭 시 미니 플레이어 열림 + 정확한 embed iframe 1개 삽입 + 300px·16:9·오른쪽 아래 + 실제 embed 요청 · `×` 닫기(iframe 제거·OFF·포커스 복귀) · ♫ BGM 토글 닫기/재열기 · 모바일 390 하단 바(좌우 12px·safe-area·가로 넘침 0) / 스크린샷 2장.
-- 캡처: `downloads/softspot_v3_desktop_1230.png` (1440×3407 전체 페이지) · `downloads/softspot_v3_mobile_1230.png` (780×7174 = 390 CSS 폭 @2x 전체 페이지) · 라이브 미니 플레이어 열린 화면 `downloads/softspot_miniplayer_live_1230.png`
+- 결과: **149 / 149 PASS** (`tmp/softspot_v3/verify_results.json`).
+- 범위: Option C 경로·원 2곳 / 팔레트 / 외부 URL 화이트리스트·무료 직링크 0 / `은서` 0건 / 이메일 4곳 / 톤 가드 / 4섹션·20카드 제목 / 20개 카드 `더 보기` + 캐러셀 2~4장 + 소개·주요 기능 3~4 / 판매 6종 data-href·data-price·data-shop / **상세 모달 20개 전부**: 제목·문구·기능·상태·슬라이드 전부 로드·`1 / N`·점·16:10·scroll-snap·첫 슬라이드에서 열림 / 화살표·점·키보드 ←→ 이동 / 판매 모달 `더 보기 ↗`(크몽 새 창)·완성킷 `판매 페이지 ↗` / 사용 모달 액션 숨김 / Esc·배경 클릭·모바일 탭 / 크몽 6종 200·lowPrice / 완성킷 판매 페이지 200 / 글리프 커버리지(토푸 0) / 콘솔 에러 0 · 로드 시 외부 요청 0 · 이미지 20/20 · 가로 넘침 0(1440·820·390) / 모바일 모달 캐러셀 스크롤 → `2 / 4` / **BGM** 기본 OFF·미니 플레이어 hidden·클릭 시 embed iframe 1개·300px·16:9·닫기 시 제거 / 스크린샷 4장.
+- 캡처: `downloads/softspot_v3_desktop_1230.png` (1440 전체 페이지) · `downloads/softspot_v3_mobile_1230.png` (390 CSS 폭 @2x 전체 페이지) · `downloads/softspot_modal_carousel_desktop_1230.png` · `downloads/softspot_modal_carousel_mobile_1230.png`
 
 ## 배포
 - 라이브: https://cc1825.github.io/softspot-studio/ · 저장소: https://github.com/cc1825/softspot-studio (GitHub Pages · `gh-pages` 브랜치)

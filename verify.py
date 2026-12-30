@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # softspot studio — 종류별 쇼룸 v3 · 유튜브 미니 플레이어 로컬 검증 (정적 서버 + Playwright Chromium)
 # 실행:
-#   export LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu:/workspace/.libs/nspr/usr/lib/x86_64-linux-gnu:/workspace/.libs/nss/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/lib/x86_64-linux-gnu
+#   export LD_LIBRARY_PATH=/workspace/.libs/deps/lib/x86_64-linux-gnu:/workspace/.libs/root/usr/lib/x86_64-linux-gnu:/workspace/.libs/lib/x86_64-linux-gnu:/workspace/.libs/usr/lib/x86_64-linux-gnu:/workspace/.libs/nspr/usr/lib/x86_64-linux-gnu:/workspace/.libs/nss/usr/lib/x86_64-linux-gnu
 #   python3 work/softspot-store/verify.py
 import json, os, re, subprocess, sys, time, urllib.request, html as H
 from playwright.sync_api import sync_playwright
@@ -29,6 +29,9 @@ DL = "/workspace/downloads"
 SHOT_DESKTOP = os.path.join(DL, "softspot_v3_desktop_1230.png")
 SHOT_MOBILE = os.path.join(DL, "softspot_v3_mobile_1230.png")
 SHOT_MINI_LOCAL = "/workspace/tmp/softspot_v3/miniplayer_local_1230.png"
+SHOT_MODAL_DESKTOP = os.path.join(DL, "softspot_modal_carousel_desktop_1230.png")
+SHOT_MODAL_MOBILE = os.path.join(DL, "softspot_modal_carousel_mobile_1230.png")
+from PIL import Image as _Im
 RESULT_JSON = "/workspace/tmp/softspot_v3/verify_results.json"
 LOGO_SVG = "/workspace/downloads/softspot_symbol_c_charcoal_1229.svg"
 
@@ -48,7 +51,7 @@ src_css = open(os.path.join(APP, "styles.css"), encoding="utf-8").read()
 src_js = open(os.path.join(APP, "app.js"), encoding="utf-8").read()
 src_all = src_html + src_css + src_js
 visible_src = H.unescape(re.sub(r"<[^>]+>", " ", src_html)) + " " + src_js
-attrs_src = H.unescape(" ".join(re.findall(r'(?:data-title|data-line|data-note|aria-label|alt|content)="([^"]*)"', src_html)))
+attrs_src = H.unescape(" ".join(re.findall(r'(?:data-title|data-line|data-note|data-intro|data-features|data-status-label|data-price|aria-label|alt|content)="([^"]*)"', src_html)))
 
 S_PATH = re.search(r'<path id="S-shape" d="([^"]+)"', open(LOGO_SVG, encoding="utf-8").read()).group(1)
 
@@ -71,6 +74,8 @@ check("source: external URLs are only IG · 6 Kmong gigs · kit shop · YouTube 
       urls_all == allowed, ["\n".join(["missing " + str(set(allowed) - set(urls_all)), "extra " + str(set(urls_all) - set(allowed))])])
 check("source: zero github.io / pages.dev / netlify app links (무료 직링크 0)",
       not re.search(r"github\.io|pages\.dev|netlify\.app", src_all))
+check("source: child name '은서' 0건 in index.html (titles · descriptions · aria-labels)",
+      "은서" not in src_html, src_html.count("은서"))
 check("source: only mailto is softspotstudio.kr@gmail.com AND header + footer show the new address (4×)",
       set(re.findall(r"mailto:([^\"'?]+)", src_all)) == {EMAIL} and src_html.count(EMAIL) == 4 and OLD_EMAIL not in src_all,
       (sorted(set(re.findall(r"mailto:([^\"'?]+)", src_all))), src_html.count(EMAIL), OLD_EMAIL in src_all))
@@ -81,14 +86,29 @@ check("source: no <iframe> / autoplay attribute in initial HTML — BGM iframe i
 
 hrefs_src = sorted(re.findall(r'<a\b[^>]*?href="([^"]+)"', src_html))
 expected_hrefs = sorted(
-    ["#kids", "#top", IG, "mailto:" + EMAIL,  # skip link + header
-     KIT_SHOP, KM + "943630", KM + "1015209", KM + "1015318", KM + "1016266",  # kids selling cards (kit has 2 links)
-     KM + "1015056", KM + "1016460",  # life selling cards
-     IG, "mailto:" + EMAIL, "#top",  # footer
+    ["#kids", "mailto:" + EMAIL, "mailto:" + EMAIL,  # skip link + header mailto
+     IG, IG,  # header + footer Instagram
+     "#top", "#top",  # brand + footer '맨 위로 ↑'
      PLAYLIST]  # mini player bar 'open in YouTube ↗'
 )
-check("source: exactly 15 anchors — skip, brand(#top), header(IG·mailto), 7 sale links (kit 2), footer(3), mini player ↗",
+check("source: exactly 8 anchors in HTML — skip, header(IG·mailto), footer(IG·mailto·#top), brand(#top), mini player ↗ (Kmong/shop links live in the modal via JS)",
       hrefs_src == expected_hrefs, hrefs_src)
+
+# detail modal data on every card (carousel images · intro · feature bullets · sale link data)
+btn_tags = re.findall(r'<button class="card-btn"[^>]*>', src_html, re.S)
+imgs_lists = [re.search(r'data-imgs="([^"]+)"', b).group(1).split(',') for b in btn_tags]
+check("source: 20 detail buttons; each has 2~4 carousel images, intro (≥40 chars), 3~4 feature bullets",
+      len(btn_tags) == 20 and all(2 <= len(l) <= 4 for l in imgs_lists)
+      and all(len(re.search(r'data-intro="([^"]+)"', b).group(1)) >= 40 for b in btn_tags)
+      and all(3 <= len(re.search(r'data-features="([^"]+)"', b).group(1).split('|')) <= 4 for b in btn_tags),
+      [len(l) for l in imgs_lists])
+check("source: every card has a quiet '더 보기' foot (20×) — no '크몽에서 보기' / card-link on the grid",
+      src_html.count('<span class="card-more">더 보기 <span class="arr" aria-hidden="true">→</span></span>') == 20
+      and '크몽에서 보기' not in src_html and 'card-link' not in src_html)
+check("source: 6 selling cards carry data-price + data-href(kmong) and data-status=sale; kit also data-shop",
+      src_html.count('data-status="sale"') == 6 and len(re.findall(r'data-href="https://kmong\.com/gig/', src_html)) == 6
+      and src_html.count('data-shop="' + KIT_SHOP + '"') == 1 and src_html.count('data-status="use"') == 14
+      and len(re.findall(r'data-price="', src_html)) == 6)
 
 # tone guards — strong sales words must be gone
 for w in ["지금 구매", "구매하기", "특가", "놓치지", "할인", "세일", "한정", "마감", "최저가", "베스트", "인기", "지금 바로", "무자극", "힐링", "sale", "BEST", "HOT"]:
@@ -99,7 +119,7 @@ for s in ["필요해서 직접 만들고,", "혹시 쓰실 분 있을까 싶어"
           "Comfort for Every Sense.", "만든 것 20 · 2026년 12월",
           "아이 · 배움", "나 · 배움", "여행 · 생활", "놀이 · 취미",
           "아이와 함께 쓰는 아홉 가지", "매일 조금씩, 나를 위한 세 가지", "여행과 일상의 다섯 가지", "놀고 쉬는 세 가지",
-          "Voyage", "왕초보 엄마표 영어 일주일 완성킷", "29,000원~", "크몽에서 보기", "판매 페이지", "39,000원~", "19,000원~", "14,900원~",
+          "Voyage", "왕초보 엄마표 영어 일주일 완성킷", "29,000원~", "더 보기", "판매 중", "판매 페이지", "39,000원~", "19,000원~", "14,900원~",
           "포켓몬 스티커북", "별빛 요정 요가", "K-POP 댄스 연습", "데일리 모닝 CNN", "중국어 쉐도잉",
           "직접 사용 중", "BGM", "Quiet Afternoon · Playlist", "근막 운동 · 신체 해부 애니메이션 PT 코치"]:
     check(f"copy: '{s[:28]}'", s in visible_src or s in attrs_src)
@@ -114,11 +134,9 @@ for _t in ["스케치모음집", "오이일기", "K-POP 댄스 연습"]:
 # titles — the two 《》 book-title brackets are gone (Voyage · 왕초보 엄마표 영어 일주일 완성킷)
 check("titles: no 《》 around Voyage / 왕초보 엄마표 영어 일주일 완성킷 anywhere in source",
       "《Voyage》" not in src_all and "《왕초보 엄마표 영어 일주일 완성킷》" not in src_all)
-check("titles: card names are 'Voyage' and '왕초보 엄마표 영어 일주일 완성킷'",
+check("titles: card names are 'Voyage' and '왕초보 엄마표 영어 일주일 완성킷', no 《》 in any card-name",
       '<span class="card-name">Voyage</span>' in src_html and '<span class="card-name">왕초보 엄마표 영어 일주일 완성킷</span>' in src_html
-      and 'aria-label="Voyage — 크몽에서 보기 (새 창)"' in src_html
-      and 'aria-label="왕초보 엄마표 영어 일주일 완성킷 — 판매 페이지 (새 창)"' in src_html
-      and 'aria-label="왕초보 엄마표 영어 일주일 완성킷 — 크몽에서 보기 (새 창)"' in src_html)
+      and not any(("《" in n or "》" in n) for n in re.findall(r'<span class="card-name">([^<]+)</span>', src_html)))
 
 # removed items must be gone
 for gone in ["보이지 않는 구조를 보다", "结构透镜", "Structure Lens", "EP Quiet Afternoon", "Kayla Kang — mywork",
@@ -126,7 +144,9 @@ for gone in ["보이지 않는 구조를 보다", "结构透镜", "Structure Len
     check(f"removed: no '{gone}'", gone not in visible_src and gone not in attrs_src)
 
 # assets exist
-refs = set(re.findall(r'(?:src|href|data-img)=\"(assets/[^\"]+)\"', src_html))
+refs = set(re.findall(r'(?:src|href)="(assets/[^"]+)"', src_html))
+for _l in re.findall(r'data-imgs="([^"]+)"', src_html):
+    refs |= set(_l.split(','))
 refs |= set(re.findall(r'url\("(assets/[^"]+)"\)', src_css))
 missing = [r for r in sorted(refs) if not os.path.isfile(os.path.join(APP, r))]
 check(f"source: all {len(refs)} referenced local assets exist", not missing, missing)
@@ -227,8 +247,8 @@ def scroll_all(pg):
 
 EXPECTED_CATS = [
     ("kids", "01 아이 · 배움", "아이와 함께 쓰는 아홉 가지", [
-        "왕초보 엄마표 영어 일주일 완성킷", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음",
-        "은서의 다국어 놀이터", "스케치모음집", "별빛 요정 요가", "포켓몬 스티커북", "La Galerie de Candy"]),
+        "왕초보 엄마표 영어 일주일 완성킷", "이야기 미술관", "지구 역사 탐험", "피아노 첫걸음",
+        "다국어 놀이터", "스케치모음집", "별빛 요정 요가", "포켓몬 스티커북", "La Galerie de Candy"]),
     ("self", "02 나 · 배움", "매일 조금씩, 나를 위한 세 가지", ["데일리 모닝 CNN", "중국어 쉐도잉", "조용한 문학 서재"]),
     ("life", "03 여행 · 생활", "여행과 일상의 다섯 가지", ["Voyage", "오늘의 식탁", "오이일기", "PT STUDIO", "태극권 연습"]),
     ("play", "04 놀이 · 취미", "놀고 쉬는 세 가지", ["K-POP 댄스 연습", "크리스마스 타운", "마음 쉼터"]),
@@ -265,25 +285,27 @@ try:
                 tint: s.classList.contains('shelf--tint'),
                 cards: Array.from(s.querySelectorAll('.card')).map(c => {
                     const btn = c.querySelector('.card-btn');
-                    const main = c.querySelector('.card-link--main');
-                    const alt = c.querySelector('.card-link--alt');
-                    const st = c.querySelector('.card-status');
+                    const main = null;
+                    const alt = null;
+                    const st = c.querySelector('.card-foot .card-status');
+                    const more = c.querySelector('.card-more');
                     return {
                         sale: c.classList.contains('card--sale'),
                         title: c.querySelector('.card-name').innerText.trim(),
                         line: c.querySelector('.card-line').innerText.trim(),
                         price: c.querySelector('.card-price') ? c.querySelector('.card-price').innerText.trim() : null,
-                        mainHref: main ? main.getAttribute('href') : null,
-                        mainText: main ? main.innerText.replace(/\\s+/g,' ').trim() : null,
-                        mainTarget: main ? main.getAttribute('target') : null,
-                        mainRel: main ? main.getAttribute('rel') : null,
-                        altHref: alt ? alt.getAttribute('href') : null,
-                        altText: alt ? alt.innerText.replace(/\\s+/g,' ').trim() : null,
+                        moreText: more ? more.innerText.replace(/\\s+/g,' ').trim() : null,
+                        href: btn.dataset.href || null,
+                        shop: btn.dataset.shop || null,
+                        dataPrice: btn.dataset.price || null,
+                        statusLabelAttr: btn.dataset.statusLabel || null,
+                        imgs: (btn.dataset.imgs || '').split(',').filter(Boolean),
+                        intro: btn.dataset.intro || null,
+                        feats: (btn.dataset.features || '').split('|').filter(Boolean),
                         status: st ? st.innerText.trim() : null,
                         statusCls: st ? st.className : null,
                         img: c.querySelector('.card-thumb img') ? c.querySelector('.card-thumb img').getAttribute('src') : null,
                         hasDialog: btn.hasAttribute('aria-haspopup'),
-                        note: btn.dataset.note || null,
                         anchors: c.querySelectorAll('a').length,
                         html: c.innerHTML.length,
                     };
@@ -321,30 +343,34 @@ try:
         sale = [c for c in all_cards if c["sale"]]
         use = [c for c in all_cards if not c["sale"]]
         check("selling cards: exactly 6 (kit · museum · history · piano · voyage · table)", len(sale) == 6 and [c["title"] for c in sale] ==
-              ["왕초보 엄마표 영어 일주일 완성킷", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음", "Voyage", "오늘의 식탁"],
+              ["왕초보 엄마표 영어 일주일 완성킷", "이야기 미술관", "지구 역사 탐험", "피아노 첫걸음", "Voyage", "오늘의 식탁"],
               [c["title"] for c in sale])
         sale_expect = {
-            "왕초보 엄마표 영어 일주일 완성킷": ("14,900원~", KM + "943630", KIT_SHOP, "판매 페이지 ↗"),
-            "이야기 미술관": ("39,000원~", KM + "1015209", None, None),
-            "은서의 지구 역사 탐험": ("29,000원~", KM + "1015318", None, None),
-            "은서의 피아노 첫걸음": ("29,000원~", KM + "1016266", None, None),
-            "Voyage": ("29,000원~", KM + "1015056", None, None),
-            "오늘의 식탁": ("19,000원~", KM + "1016460", None, None),
+            "왕초보 엄마표 영어 일주일 완성킷": ("14,900원~", KM + "943630", KIT_SHOP),
+            "이야기 미술관": ("39,000원~", KM + "1015209", None),
+            "지구 역사 탐험": ("29,000원~", KM + "1015318", None),
+            "피아노 첫걸음": ("29,000원~", KM + "1016266", None),
+            "Voyage": ("29,000원~", KM + "1015056", None),
+            "오늘의 식탁": ("19,000원~", KM + "1016460", None),
         }
         sale_ok = True
         for c in sale:
-            pr, href, alt, altt = sale_expect[c["title"]]
-            ok = (c["price"] == pr and c["mainHref"] == href and c["mainText"] == "크몽에서 보기 ↗"
-                  and c["mainTarget"] == "_blank" and "noopener" in (c["mainRel"] or "")
-                  and c["altHref"] == alt and (c["altText"] == altt if alt else c["altText"] is None)
-                  and c["status"] is None and c["anchors"] == (2 if alt else 1))
+            pr, href, shop = sale_expect[c["title"]]
+            ok = (c["price"] == pr and c["dataPrice"] == pr and c["href"] == href and c["shop"] == shop
+                  and c["statusLabelAttr"] == "판매 중" and c["hasDialog"] and c["anchors"] == 0
+                  and (c["moreText"] or "").startswith("더 보기"))
             sale_ok = sale_ok and ok
-        check("selling cards: quiet price + '크몽에서 보기 ↗' link (kmong href, new tab) · kit also '판매 페이지 ↗'",
-              sale_ok, [(c["title"], c["price"], c["mainHref"], c["altHref"]) for c in sale])
+        check("selling cards: price on card + data-href(kmong) + data-shop(kit) + '더 보기' foot; no anchors",
+              sale_ok, [(c["title"], c["price"], c["href"], c["shop"]) for c in sale])
 
-        check("non-selling cards: 14 buttons → preview modal only (no anchors, no price)",
-              len(use) == 14 and all(c["hasDialog"] and c["anchors"] == 0 and c["price"] is None and c["status"] and c["note"] for c in use),
-              [(c["title"], c["anchors"], c["price"]) for c in use if not c["hasDialog"] or c["anchors"] or c["price"] or not c["status"] or not c["note"]])
+        check("non-selling cards: 14 buttons → detail modal (no anchors, no price, status + intro + 3~4 features)",
+              len(use) == 14 and all(c["hasDialog"] and c["anchors"] == 0 and c["price"] is None and c["status"] == "직접 사용 중"
+                                     and c["intro"] and len(c["intro"]) >= 40 and 3 <= len(c["feats"]) <= 4 for c in use),
+              [(c["title"], c["anchors"], c["price"]) for c in use if not c["hasDialog"] or c["anchors"] or c["price"] or c["status"] != "직접 사용 중"])
+        check("all 20 cards: '더 보기' foot + aria-haspopup dialog + 2~4 carousel images + intro + feature bullets",
+              len(all_cards) == 20 and all(c["hasDialog"] and (c["moreText"] or "").startswith("더 보기") and 2 <= len(c["imgs"]) <= 4
+                                           and c["intro"] and len(c["intro"]) >= 40 and 3 <= len(c["feats"]) <= 4 for c in all_cards),
+              [(c["title"], len(c["imgs"]), len(c["feats"])) for c in all_cards])
         st_count = {}
         for c in use:
             st_count[c["status"]] = st_count.get(c["status"], 0) + 1
@@ -354,7 +380,7 @@ try:
         sticker = [c for c in use if c["title"] == "포켓몬 스티커북"][0]
         check("포켓몬 스티커북: only the quiet '직접 사용 중' label — no link, no price, no Kmong, no pages.dev",
               sticker["status"] == "직접 사용 중" and sticker["anchors"] == 0 and sticker["price"] is None and "is-use" in sticker["statusCls"]
-              and "스티커" in sticker["line"], sticker)
+              and sticker["href"] is None and sticker["shop"] is None and "스티커" in sticker["line"], sticker["title"])
         check("one-line descriptions all short (≤ 20 chars without spaces) and PT STUDIO line = '근막 운동 · 신체 해부 애니메이션 PT 코치'",
               all(5 < len(c["line"].replace(" ", "")) <= 20 for c in all_cards)
               and [c["line"] for c in all_cards if c["title"] == "PT STUDIO"] == ["근막 운동 · 신체 해부 애니메이션 PT 코치"]
@@ -366,7 +392,7 @@ try:
         allowed_dom = (IG, KIT_SHOP, PLAYLIST) + tuple(KM + g for g in KMONG)
         bad = [h for h in hrefs if h.startswith("http") and h not in allowed_dom]
         check("links: no free app/github.io/pages.dev links anywhere; only IG · 6 Kmong · kit shop · playlist", not bad, bad)
-        check("links: no card in the 14 non-selling cards contains an anchor", all(c["anchors"] == 0 for c in use))
+        check("links: no card contains an anchor (external links only inside the modal, set on open)", all(c["anchors"] == 0 for c in all_cards))
 
         imgs = pg.evaluate(IMAGES_JS)
         broken = [i for i in imgs if not i["ok"]]
@@ -378,48 +404,128 @@ try:
         ov = pg.evaluate(OVERFLOW_JS)
         check("desktop 1440: zero horizontal overflow", ov["sw"] <= ov["cw"], ov)
 
-        # whole sale card is the link (stretched link) · kit's alt link remains separately clickable
-        hit = pg.evaluate("""() => {
-            const out = {};
-            const sale = document.querySelector('.card--sale .card-btn--sale');
-            const nameR = sale.querySelector('.card-name').getBoundingClientRect();
-            const el = document.elementFromPoint(nameR.left + 10, nameR.top + nameR.height / 2);
-            out.nameHit = el && el.className;
-            out.nameHref = el && el.getAttribute ? el.getAttribute('href') : null;
-            const kitAlt = document.querySelector('.card-link--alt');
-            const ar = kitAlt.getBoundingClientRect();
-            const el2 = document.elementFromPoint(ar.left + ar.width / 2, ar.top + ar.height / 2);
-            out.altHit = el2 && el2.className; out.altHref = el2 && el2.getAttribute ? el2.getAttribute('href') : null;
-            return out;
-        }""")
-        check("selling card: the whole card is clickable (stretched main link covers name/thumb) → Kmong #943630",
-              hit["nameHref"] == KM + "943630" and "card-link--main" in (hit["nameHit"] or ""), hit)
-        check("kit card: '판매 페이지 ↗' stays separately clickable above the stretched link → kit shop",
-              hit["altHref"] == KIT_SHOP and "card-link--alt" in (hit["altHit"] or ""), hit)
+        check("tone: no '크몽에서 보기' link text left on the page (replaced by '더 보기')", "크몽에서 보기" not in src_all)
 
         # BGM defaults
         check("bgm: starts OFF — aria-pressed=false, label 'BGM', mini player hidden (frame empty), no iframe, no YouTube script",
               data["bgm"] == {"pressed": "false", "label": "BGM", "hidden": True, "iframe": False, "frameKids": 0, "ytScript": False,
                               "barTitle": "Quiet Afternoon · Playlist", "openHref": PLAYLIST, "openTarget": "_blank", "hasClose": True}, data["bgm"])
 
-        # modal behaviour (non-selling card)
-        pg.locator(".card-btn[aria-haspopup='dialog']").nth(0).click()  # 은서의 다국어 놀이터
-        pg.wait_for_timeout(450)
-        modal_state = pg.evaluate("""() => ({hidden: document.getElementById('modal').hidden, on: document.getElementById('modal').classList.contains('is-on'),
-            title: document.getElementById('mTitle').textContent, status: document.getElementById('mStatusText').textContent,
-            img: document.getElementById('mImg').getAttribute('src'), imgHidden: document.getElementById('mImg').hidden,
-            note: document.getElementById('mNote').textContent, focus: document.activeElement.className, locked: document.body.classList.contains('is-locked')})""")
-        check("modal: opens on card click with title/status/image/note + focus on close + body locked",
-              (not modal_state["hidden"]) and modal_state["on"] and modal_state["title"] == "은서의 다국어 놀이터" and modal_state["status"] == "직접 사용 중"
-              and modal_state["img"] == "assets/shots/multilingual.webp" and not modal_state["imgHidden"] and len(modal_state["note"]) > 10
-              and "modal-x" in modal_state["focus"] and modal_state["locked"], modal_state)
+        # ---------- DETAIL MODAL — every one of the 20 cards opens the carousel modal
+        MODAL_JS = """() => {
+            const m = document.getElementById('modal');
+            const slides = Array.from(document.querySelectorAll('#mTrack .carousel-slide img'));
+            const dots = Array.from(document.querySelectorAll('#mDots .carousel-dot'));
+            const tr = document.getElementById('mTrack');
+            const hrefEl = document.getElementById('mHref'); const shopEl = document.getElementById('mShop');
+            return {
+                hidden: m.hidden, on: m.classList.contains('is-on'),
+                title: document.getElementById('mTitle').textContent,
+                line: document.getElementById('mLine').textContent,
+                intro: document.getElementById('mIntro').textContent,
+                feats: Array.from(document.querySelectorAll('#mFeats li')).map(li => li.textContent),
+                status: document.getElementById('mStatusText').textContent, statusCls: document.getElementById('mStatus').className,
+                price: document.getElementById('mPrice').textContent, priceHidden: document.getElementById('mPrice').hidden,
+                actionHidden: document.getElementById('mAction').hidden,
+                href: hrefEl.getAttribute('href'), hrefHidden: hrefEl.hidden, hrefText: hrefEl.innerText.replace(/\\s+/g,' ').trim(),
+                hrefTarget: hrefEl.getAttribute('target'), hrefRel: hrefEl.getAttribute('rel'), hrefAria: hrefEl.getAttribute('aria-label'),
+                shop: shopEl.getAttribute('href'), shopHidden: shopEl.hidden, shopText: shopEl.innerText.replace(/\\s+/g,' ').trim(), shopAria: shopEl.getAttribute('aria-label'),
+                n: slides.length, dots: dots.length,
+                srcs: slides.map(i => i.getAttribute('src')),
+                loaded: slides.filter(i => i.complete && i.naturalWidth > 0).length,
+                counter: document.getElementById('mCount').textContent, countHidden: document.getElementById('mCount').hidden,
+                prevHidden: document.getElementById('mPrev').hidden, nextHidden: document.getElementById('mNext').hidden,
+                prevDisabled: document.getElementById('mPrev').disabled, nextDisabled: document.getElementById('mNext').disabled,
+                activeDot: dots.findIndex(d => d.classList.contains('is-on')),
+                snap: getComputedStyle(tr).scrollSnapType, overflowX: getComputedStyle(tr).overflowX,
+                scrollLeft: Math.round(tr.scrollLeft), scrollWidth: tr.scrollWidth, clientWidth: tr.clientWidth,
+                focus: document.activeElement.className, locked: document.body.classList.contains('is-locked'),
+                mediaRatio: (() => { const r = document.querySelector('.modal-media').getBoundingClientRect(); const s = document.querySelector('.carousel-slide').getBoundingClientRect(); return {mediaW: Math.round(r.width), mediaH: Math.round(r.height), slideW: Math.round(s.width)}; })(),
+            };
+        }"""
+
+        def wait_modal_images(pg):
+            pg.evaluate("""async () => { await Promise.all(Array.from(document.querySelectorAll('#mTrack img')).map(i => i.complete ? 0 : new Promise(r => { i.onload = r; i.onerror = r; }))); }""")
+
+        all_modal_ok = True
+        modal_fail = []
+        for idx, c in enumerate(all_cards):
+            pg.locator(".card-btn").nth(idx).click()
+            pg.wait_for_timeout(320)
+            wait_modal_images(pg)
+            st = pg.evaluate(MODAL_JS)
+            ok = ((not st["hidden"]) and st["on"] and st["title"] == c["title"] and st["line"] == c["line"]
+                  and len(st["intro"]) >= 40 and st["feats"] == c["feats"]
+                  and st["n"] == len(c["imgs"]) and st["dots"] == len(c["imgs"]) and st["loaded"] == st["n"]
+                  and st["srcs"] == c["imgs"] and st["counter"] == f"1 / {st['n']}" and st["activeDot"] == 0
+                  and st["prevDisabled"] and st["nextDisabled"] == (st["n"] <= 1)
+                  and st["snap"].startswith("x") and st["overflowX"] == "auto"
+                  and abs(st["scrollWidth"] - st["clientWidth"] * st["n"]) <= 2 and st["scrollLeft"] == 0
+                  and "modal-x" in st["focus"] and st["locked"]
+                  and abs(st["mediaRatio"]["mediaW"] / st["mediaRatio"]["mediaH"] - 1.6) < 0.03
+                  and abs(st["mediaRatio"]["slideW"] - st["mediaRatio"]["mediaW"]) <= 1)
+            if c["sale"]:
+                ok = ok and st["status"] == "판매 중" and "is-sale" in st["statusCls"] and (not st["actionHidden"]) and (not st["hrefHidden"])
+                ok = ok and st["href"] == c["href"] and st["hrefTarget"] == "_blank" and "noopener" in (st["hrefRel"] or "")
+                ok = ok and st["hrefText"] == "더 보기 ↗" and "크몽 상품 페이지" in (st["hrefAria"] or "")
+                ok = ok and (not st["priceHidden"]) and st["price"] == c["price"]
+                if c["shop"]:
+                    ok = ok and (not st["shopHidden"]) and st["shop"] == c["shop"] and st["shopText"] == "판매 페이지 ↗" and "판매 페이지" in (st["shopAria"] or "")
+                else:
+                    ok = ok and st["shopHidden"] and st["shop"] is None
+            else:
+                ok = ok and st["status"] == "직접 사용 중" and "is-use" in st["statusCls"] and st["actionHidden"] and st["hrefHidden"] and st["shopHidden"]
+                ok = ok and st["href"] is None and st["shop"] is None and st["priceHidden"] and st["price"] == ""
+            if not ok:
+                all_modal_ok = False
+                modal_fail.append((c["title"], st))
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(300)
+        check("modal(carousel): all 20 cards open the detail modal — title/line/intro/features/status, 2~4 slides all loaded from slide 1 (scrollLeft 0), 1/N counter, dots, 16:10 media, scroll-snap x, focus on close, body locked", all_modal_ok, modal_fail[:1])
+        check("modal(carousel): selling 6 show 판매 중 + price + '더 보기 ↗'(kmong, new tab, aria-label) and kit also '판매 페이지 ↗'; 14 use cards hide the action row", all_modal_ok, [x[0] for x in modal_fail][:5])
+
+        # arrows · dots · keyboard on a 4-image card (index 2 = 지구 역사 탐험)
+        pg.locator(".card-btn").nth(2).click()
+        pg.wait_for_timeout(400)
+        wait_modal_images(pg)
+        pg.click("#mNext")
+        pg.wait_for_timeout(550)
+        s1 = pg.evaluate(MODAL_JS)
+        check("carousel: next arrow → slide 2/4 (counter '2 / 4', active dot 1, scrollLeft = 1 slide width, prev enabled)",
+              s1["counter"] == "2 / 4" and s1["activeDot"] == 1 and abs(s1["scrollLeft"] - s1["clientWidth"]) <= 1 and (not s1["prevDisabled"]), (s1["counter"], s1["activeDot"], s1["scrollLeft"], s1["clientWidth"]))
+        pg.keyboard.press("ArrowRight")
+        pg.wait_for_timeout(550)
+        s2 = pg.evaluate(MODAL_JS)
+        check("carousel: keyboard ArrowRight → 3/4", s2["counter"] == "3 / 4" and s2["activeDot"] == 2, s2["counter"])
+        pg.keyboard.press("ArrowLeft")
+        pg.wait_for_timeout(550)
+        s3 = pg.evaluate(MODAL_JS)
+        check("carousel: keyboard ArrowLeft → back to 2/4", s3["counter"] == "2 / 4" and s3["activeDot"] == 1, s3["counter"])
+        pg.locator("#mDots .carousel-dot").nth(3).click()
+        pg.wait_for_timeout(550)
+        s4 = pg.evaluate(MODAL_JS)
+        check("carousel: last dot → 4/4 with next arrow disabled",
+              s4["counter"] == "4 / 4" and s4["activeDot"] == 3 and s4["nextDisabled"], (s4["counter"], s4["activeDot"], s4["nextDisabled"]))
+        pg.click("#mPrev")
+        pg.wait_for_timeout(550)
+        s5 = pg.evaluate(MODAL_JS)
+        check("carousel: prev arrow → 3/4", s5["counter"] == "3 / 4" and s5["activeDot"] == 2, s5["counter"])
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+
+        # desktop screenshot: 이야기 미술관 modal (carousel slide 1)
+        pg.locator(".card-btn").nth(1).click()
+        pg.wait_for_timeout(500)
+        wait_modal_images(pg)
+        pg.screenshot(path=SHOT_MODAL_DESKTOP)
+        md = _Im.open(SHOT_MODAL_DESKTOP).size
+        check("shot: desktop modal (이야기 미술관 carousel) saved at downloads/softspot_modal_carousel_desktop_1230.png (1440×900)", md == (1440, 900), md)
         pg.keyboard.press("Escape")
         pg.wait_for_timeout(400)
         check("modal: Esc closes and returns focus to the card",
               pg.evaluate("document.getElementById('modal').hidden") and "card-btn" in pg.evaluate("document.activeElement.className"))
-
-        pg.locator(".card-btn[aria-haspopup='dialog']").nth(2).click()  # 별빛 요정 요가
-        pg.wait_for_timeout(450)
+        pg.locator(".card-btn").nth(6).click()  # 별빛 요정 요가
+        pg.wait_for_timeout(400)
         pg.locator(".modal-bg").click(position={"x": 8, "y": 8})
         pg.wait_for_timeout(400)
         check("modal: backdrop click closes", pg.evaluate("document.getElementById('modal').hidden"))
@@ -429,7 +535,6 @@ try:
         pg.wait_for_timeout(300)
         os.makedirs(DL, exist_ok=True)
         pg.screenshot(path=SHOT_DESKTOP, full_page=True)
-        from PIL import Image as _Im
         ds = _Im.open(SHOT_DESKTOP).size
         check("shot: desktop full page saved at downloads/softspot_v3_desktop_1230.png (1440 wide, full height)",
               ds[0] == 1440 and ds[1] > 2500, ds)
@@ -522,17 +627,32 @@ try:
             brandBottom: Math.round(document.querySelector('.brand').getBoundingClientRect().bottom),
             cols: getComputedStyle(document.querySelector('.card-grid')).gridTemplateColumns.split(' ').length,
             bgmInside: (() => { const r = document.getElementById('bgmToggle').getBoundingClientRect(); return r.right <= window.innerWidth && r.width > 20; })(),
-            linksInside: Array.from(document.querySelectorAll('.card-link,.card-price')).every(b => { const r = b.getBoundingClientRect(); return r.right <= window.innerWidth + 0.5; }),
-            tiny: Array.from(document.querySelectorAll('.card-name,.card-line,.card-status,.card-price,.card-link,.sec-side')).filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).length
+            linksInside: Array.from(document.querySelectorAll('.card-more,.card-price')).every(b => { const r = b.getBoundingClientRect(); return r.right <= window.innerWidth + 0.5; }),
+            tiny: Array.from(document.querySelectorAll('.card-name,.card-line,.card-status,.card-price,.card-more,.sec-side')).filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).length
         })""")
-        check("mobile 390: 2-column cards, BGM toggle + price/link rows inside viewport, no text < 12px",
+        check("mobile 390: 2-column cards, BGM toggle + price/더 보기 rows inside viewport, no text < 12px",
               mats["cols"] == 2 and mats["bgmInside"] and mats["linksInside"] and mats["tiny"] == 0, mats)
 
-        pg4.locator(".card-btn[aria-haspopup='dialog']").nth(2).tap()  # 별빛 요정 요가
-        pg4.wait_for_timeout(450)
-        mob_modal = pg4.evaluate("""() => { const c = document.getElementById('modalCard').getBoundingClientRect(); return {hidden: document.getElementById('modal').hidden, w: Math.round(c.width), left: Math.round(c.left), right: Math.round(c.right), title: document.getElementById('mTitle').textContent, vw: window.innerWidth}; }""")
-        check("mobile 390: modal fits viewport (no horizontal overflow) and opens on tap",
-              (not mob_modal["hidden"]) and mob_modal["left"] >= 0 and mob_modal["right"] <= mob_modal["vw"] and mob_modal["title"] == "별빛 요정 요가", mob_modal)
+        pg4.locator(".card-btn[aria-haspopup='dialog']").nth(6).tap()  # 별빛 요정 요가 (4 slides)
+        pg4.wait_for_timeout(500)
+        mob_modal = pg4.evaluate("""() => { const c = document.getElementById('modalCard').getBoundingClientRect(); const tr = document.getElementById('mTrack');
+            return {hidden: document.getElementById('modal').hidden, w: Math.round(c.width), left: Math.round(c.left), right: Math.round(c.right), title: document.getElementById('mTitle').textContent, vw: window.innerWidth,
+                    n: tr.children.length, counter: document.getElementById('mCount').textContent, dots: document.querySelectorAll('#mDots .carousel-dot').length,
+                    snap: getComputedStyle(tr).scrollSnapType, loaded: Array.from(document.querySelectorAll('#mTrack img')).filter(i => i.complete && i.naturalWidth > 0).length,
+                    sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth}; }""")
+        check("mobile 390: modal fits viewport, opens on tap with 4-slide carousel all loaded (1 / 4, 4 dots, scroll-snap x, no page overflow)",
+              (not mob_modal["hidden"]) and mob_modal["left"] >= 0 and mob_modal["right"] <= mob_modal["vw"] and mob_modal["title"] == "별빛 요정 요가"
+              and mob_modal["n"] == 4 and mob_modal["counter"] == "1 / 4" and mob_modal["dots"] == 4 and mob_modal["snap"].startswith("x")
+              and mob_modal["loaded"] == 4 and mob_modal["sw"] <= mob_modal["cw"], mob_modal)
+        pg4.evaluate("(() => { const tr = document.getElementById('mTrack'); tr.scrollTo({left: tr.clientWidth, behavior: 'instant'}); })()")
+        pg4.wait_for_timeout(500)
+        mob_car2 = pg4.evaluate("() => ({counter: document.getElementById('mCount').textContent, dot: Array.from(document.querySelectorAll('#mDots .carousel-dot')).findIndex(d => d.classList.contains('is-on')), sl: Math.round(document.getElementById('mTrack').scrollLeft), cw: document.getElementById('mTrack').clientWidth})")
+        check("mobile 390: swipe/scroll to the next slide → counter '2 / 4' and active dot 1", mob_car2["counter"] == "2 / 4" and mob_car2["dot"] == 1, mob_car2)
+        pg4.evaluate("(() => { const tr = document.getElementById('mTrack'); tr.scrollTo({left: 0, behavior: 'instant'}); })()")
+        pg4.wait_for_timeout(600)
+        pg4.screenshot(path=SHOT_MODAL_MOBILE)
+        mm_size = _Im.open(SHOT_MODAL_MOBILE).size
+        check("shot: mobile modal (carousel) saved at downloads/softspot_modal_carousel_mobile_1230.png (780×1688 @2x)", mm_size == (780, 1688), mm_size)
         pg4.evaluate("document.querySelector('.modal-x').click()")
         pg4.wait_for_timeout(400)
 
