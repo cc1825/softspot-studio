@@ -188,7 +188,6 @@ em{font-style:italic}
   font-size:11.5px;font-weight:500;letter-spacing:.01em;line-height:1.3;color:var(--stone);
 }
 .card-status i{display:block;width:6px;height:6px;border-radius:50%;background:var(--line-2);flex:none}
-.card-status.is-prep i{background:#C6BDAD}
 .card-status.is-use i{background:var(--lilac)}
 
 /* selling cards — quiet price + "크몽에서 보기 ↗" (whole card is the link) */
@@ -282,7 +281,7 @@ em{font-style:italic}
   font-size:14px;line-height:1.7;color:var(--stone);
 }
 
-/* ============================== BGM (header toggle · off by default) ============================== */
+/* ============================== BGM (header toggle · floating mini player · off by default) ============================== */
 .bgm-btn{
   display:inline-flex;align-items:center;gap:5px;
   padding:4px 1px;border:0;border-bottom:1px solid transparent;background:none;cursor:pointer;
@@ -292,24 +291,44 @@ em{font-style:italic}
   transition:color .25s var(--ease),border-color .25s var(--ease),opacity .25s var(--ease);
 }
 .bgm-btn:hover{color:var(--ink);border-color:var(--line-2)}
-.bgm-btn.is-loading{opacity:.6}
 .bgm-btn.is-on{color:var(--ink);border-color:var(--line-2)}
 .bgm-ico{display:block;width:14px;height:14px;flex:none;color:var(--lilac-deep)}
 .bgm-btn.is-on .bgm-ico{color:var(--lilac-deep)}
 .bgm-label{display:block}
-.bgm-note{
-  position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));
-  transform:translateX(-50%);z-index:70;
-  max-width:min(440px,calc(100vw - 32px));padding:10px 16px;
-  border:1px solid var(--line);border-radius:14px;background:var(--paper);
-  color:var(--stone);font-size:12.5px;line-height:1.55;text-align:center;
-  box-shadow:0 14px 26px -20px rgba(28,27,26,.45);
+
+/* floating mini player card — bottom-right on desktop, bottom bar on phones */
+.bgm-mini{
+  position:fixed;right:24px;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:70;
+  width:300px;max-width:calc(100vw - 24px);
+  background:var(--paper);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 26px 50px -26px rgba(28,27,26,.55),0 2px 8px rgba(28,27,26,.06);
+  overflow:hidden;
+  animation:bgmMiniIn .26s var(--ease) both;
 }
-.bgm-note a{color:var(--ink);border-bottom:1px solid var(--line-2);padding-bottom:1px;white-space:nowrap}
-.bgm-player{
-  position:fixed;left:-9999px;top:0;width:1px;height:1px;
-  overflow:hidden;opacity:0;pointer-events:none;
+@keyframes bgmMiniIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.bgm-mini-bar{
+  display:flex;align-items:center;gap:2px;
+  padding:7px 6px 7px 12px;
+  background:var(--ivory-2);border-bottom:1px solid var(--line);
 }
+.bgm-mini-dot{display:block;width:6px;height:6px;border-radius:50%;background:var(--lilac);flex:none;margin-right:7px}
+.bgm-mini-title{
+  flex:1;min-width:0;
+  font-family:"Quicksand","Noto Sans KR",sans-serif;
+  font-size:12px;font-weight:600;letter-spacing:.02em;line-height:1.4;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.bgm-mini-open,.bgm-mini-x{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;
+  color:var(--stone);font-size:13px;line-height:1;
+  -webkit-tap-highlight-color:transparent;
+  transition:background .2s var(--ease),color .2s var(--ease);
+}
+.bgm-mini-open svg,.bgm-mini-x svg{width:14px;height:14px}
+.bgm-mini-open:hover,.bgm-mini-x:hover{background:rgba(28,27,26,.06);color:var(--ink)}
+.bgm-mini-frame{position:relative;width:100%;aspect-ratio:16/9;background:var(--ink)}
+.bgm-mini-frame iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0}
 
 /* ============================== RESPONSIVE ============================== */
 @media (max-width:1040px){
@@ -336,6 +355,14 @@ em{font-style:italic}
   .bgm-ico{width:13px;height:13px}
   .contact .contact-sep:last-of-type{display:none}
   .intro-foot{margin-top:16px}
+}
+@media (max-width:520px){
+  .bgm-mini{
+    left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));
+    width:auto;max-width:none;
+  }
+  .bgm-mini-bar{padding:6px 6px 6px 12px}
+  .bgm-mini-open,.bgm-mini-x{width:32px;height:32px}
 }
 
 @media (prefers-reduced-motion:reduce){

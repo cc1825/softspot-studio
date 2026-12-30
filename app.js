@@ -1,8 +1,8 @@
-/* softspot studio — quiet preview modal + BGM toggle (YouTube playlist, OFF by default). No dependencies. */
+/* softspot studio — quiet preview modal + floating YouTube mini player (OFF by default). No dependencies. */
 (function () {
   'use strict';
 
-  /* ======================= preview modal (직접 사용 중 · 준비 중) ======================= */
+  /* ======================= preview modal (직접 사용 중) ======================= */
   var modal = document.getElementById('modal');
   if (modal) {
     var modalCard = document.getElementById('modalCard');
@@ -23,7 +23,7 @@
       title.textContent = d.title || '';
       line.textContent = d.line || '';
       note.textContent = d.note || '';
-      status.className = 'card-status is-' + (d.status || 'prep');
+      status.className = 'card-status is-' + (d.status || 'use');
       statusText.textContent = d.statusLabel || '';
       if (d.img) {
         img.src = d.img;
@@ -73,118 +73,50 @@
     });
   }
 
-  /* ======================= BGM — YouTube playlist, only on press ======================= */
+  /* ======================= BGM — floating YouTube mini player, only on press ======================= */
   (function () {
     var btn = document.getElementById('bgmToggle');
-    var note = document.getElementById('bgmNote');
-    var host = document.getElementById('bgmPlayer');
-    if (!btn || !host) return;
+    var mini = document.getElementById('bgmMini');
+    var frame = document.getElementById('bgmMiniFrame');
+    var closeBtn = document.getElementById('bgmMiniClose');
+    if (!btn || !mini || !frame || !closeBtn) return;
     var label = btn.querySelector('.bgm-label');
-    var PLAYLIST = 'PLAFzZSF_Z9UY';
-    var API_SRC = 'https://www.youtube.com/iframe_api';
-    var player = null;
-    var apiReady = false;
-    var wanted = false;
-    var apiTimer = null;
+    var EMBED_SRC = 'https://www.youtube-nocookie.com/embed/videoseries?list=PLAFzZSF_Z9UY&playsinline=1&rel=0&modestbranding=1';
 
-    function setState(state) {
-      var on = state === 'on';
+    function setState(on) {
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       btn.classList.toggle('is-on', on);
-      btn.classList.toggle('is-loading', state === 'loading');
-      if (label) label.textContent = on ? 'BGM 켜짐' : (state === 'loading' ? 'BGM …' : 'BGM');
+      if (label) label.textContent = on ? 'BGM 켜짐' : 'BGM';
       btn.setAttribute('aria-label', (on ? '배경음악 끄기' : '배경음악 켜기') + ' — Quiet Afternoon');
     }
 
-    function showNote() { if (note) note.hidden = false; }
-    function hideNote() { if (note) note.hidden = true; }
-
-    function fail() {
-      wanted = false;
-      if (apiTimer) { clearTimeout(apiTimer); apiTimer = null; }
-      setState('off');
-      showNote();
-    }
-
-    function ensurePlayer() {
-      if (!apiReady || !window.YT || typeof window.YT.Player !== 'function') { fail(); return; }
-      if (player) { player.playVideo(); return; }
-      player = new window.YT.Player(host, {
-        width: '1',
-        height: '1',
-        host: 'https://www.youtube-nocookie.com',
-        playerVars: {
-          list: PLAYLIST,
-          listType: 'playlist',
-          playlist: PLAYLIST,
-          loop: 1,
-          autoplay: 1,
-          controls: 0,
-          disablekb: 1,
-          modestbranding: 1,
-          playsinline: 1,
-          rel: 0,
-          iv_load_policy: 3
-        },
-        events: {
-          onReady: function (e) {
-            if (wanted) e.target.playVideo();
-          },
-          onStateChange: function (e) {
-            var s = e.data;
-            if (s === 1) {
-              if (wanted) { setState('on'); hideNote(); }
-            } else if (s === 2) {
-              if (!wanted) setState('off');
-            } else if (s === 0) {
-              wanted = false;
-              setState('off');
-            }
-          },
-          onError: function () { fail(); }
-        }
-      });
-    }
-
-    function loadApi(cb) {
-      if (window.YT && typeof window.YT.Player === 'function') { apiReady = true; cb(); return; }
-      window.onYouTubeIframeAPIReady = function () {
-        if (apiTimer) { clearTimeout(apiTimer); apiTimer = null; }
-        apiReady = true;
-        if (wanted) cb();
-      };
-      if (!document.getElementById('yt-iframe-api')) {
-        var s = document.createElement('script');
-        s.id = 'yt-iframe-api';
-        s.src = API_SRC;
-        s.async = true;
-        s.onerror = fail;
-        document.head.appendChild(s);
+    function openMini() {
+      if (!frame.firstChild) {
+        var iframe = document.createElement('iframe');
+        iframe.src = EMBED_SRC;
+        iframe.title = 'Quiet Afternoon · Playlist — YouTube';
+        iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+        iframe.setAttribute('allowfullscreen', '');
+        iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        frame.appendChild(iframe);
       }
-      if (apiTimer) clearTimeout(apiTimer);
-      apiTimer = setTimeout(function () { if (!apiReady) fail(); }, 10000);
+      mini.hidden = false;
+      setState(true);
+    }
+
+    function closeMini() {
+      frame.textContent = ''; /* drop the iframe → playback stops for certain */
+      mini.hidden = true;
+      setState(false);
     }
 
     btn.addEventListener('click', function () {
-      if (player && typeof player.getPlayerState === 'function') {
-        var st = player.getPlayerState();
-        if (wanted && (st === 1 || st === 3 || st === -1 || st === 5)) {
-          wanted = false;
-          player.pauseVideo();
-          setState('off');
-        } else {
-          wanted = true;
-          hideNote();
-          setState(st === 1 ? 'on' : 'loading');
-          player.playVideo();
-        }
-        return;
-      }
-      if (wanted) { wanted = false; setState('off'); return; }
-      wanted = true;
-      hideNote();
-      setState('loading');
-      loadApi(function () { if (wanted) ensurePlayer(); });
+      if (mini.hidden) openMini(); else closeMini();
+    });
+
+    closeBtn.addEventListener('click', function () {
+      closeMini();
+      btn.focus();
     });
   })();
 })();

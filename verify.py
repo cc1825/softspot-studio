@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# softspot studio — 종류별 쇼룸 v3 · BGM 로컬 검증 (정적 서버 + Playwright Chromium)
+# softspot studio — 종류별 쇼룸 v3 · 유튜브 미니 플레이어 로컬 검증 (정적 서버 + Playwright Chromium)
 # 실행:
 #   export LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu:/workspace/.libs/nspr/usr/lib/x86_64-linux-gnu:/workspace/.libs/nss/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/lib/x86_64-linux-gnu
 #   python3 work/softspot-store/verify.py
@@ -9,12 +9,13 @@ from playwright.sync_api import sync_playwright
 APP = "/workspace/work/softspot-store"
 PORT = 8798
 BASE = f"http://127.0.0.1:{PORT}/"
-EMAIL = "kaylakang2323@gmail.com"
+EMAIL = "softspotstudio.kr@gmail.com"
+OLD_EMAIL = "kaylakang2323@gmail.com"
 IG = "https://www.instagram.com/softspotstudio.kr/"
 KIT_SHOP = "https://little-steps-english-kit.vercel.app/?lang=ko"
 PLAYLIST = "https://www.youtube.com/playlist?list=PLAFzZSF_Z9UY"
-YT_API = "https://www.youtube.com/iframe_api"
-YT_NOCOOKIE = "https://www.youtube-nocookie.com"
+EMBED_SRC = "https://www.youtube-nocookie.com/embed/videoseries?list=PLAFzZSF_Z9UY&playsinline=1&rel=0&modestbranding=1"
+EMBED_ALLOW = "autoplay; encrypted-media; picture-in-picture"
 KM = "https://kmong.com/gig/"
 KMONG = {
     "1015056": ("Voyage 여행책 셀프 웹앱과 제작 대행 PDF", 29000),
@@ -27,6 +28,7 @@ KMONG = {
 DL = "/workspace/downloads"
 SHOT_DESKTOP = os.path.join(DL, "softspot_v3_desktop_1230.png")
 SHOT_MOBILE = os.path.join(DL, "softspot_v3_mobile_1230.png")
+SHOT_MINI_LOCAL = "/workspace/tmp/softspot_v3/miniplayer_local_1230.png"
 RESULT_JSON = "/workspace/tmp/softspot_v3/verify_results.json"
 LOGO_SVG = "/workspace/downloads/softspot_symbol_c_charcoal_1229.svg"
 
@@ -64,15 +66,17 @@ check("source: palette — Warm Ivory #FAF7F2 / #F4EFEA · Charcoal #1C1B1A · D
       all(x in src_css for x in ["#FAF7F2", "#F4EFEA", "#1C1B1A", "#A894B5"]))
 
 urls_all = sorted(set(re.findall(r"https?://[^'\"\s)<]+", src_all)))
-allowed = sorted([IG, KIT_SHOP, PLAYLIST, YT_API, YT_NOCOOKIE] + [KM + g for g in KMONG])
-check("source: external URLs are only IG · 6 Kmong gigs · kit shop · YouTube playlist/iframe API (lazy)",
+allowed = sorted([IG, KIT_SHOP, PLAYLIST, EMBED_SRC] + [KM + g for g in KMONG])
+check("source: external URLs are only IG · 6 Kmong gigs · kit shop · YouTube playlist link + youtube-nocookie embed src",
       urls_all == allowed, ["\n".join(["missing " + str(set(allowed) - set(urls_all)), "extra " + str(set(urls_all) - set(allowed))])])
 check("source: zero github.io / pages.dev / netlify app links (무료 직링크 0)",
       not re.search(r"github\.io|pages\.dev|netlify\.app", src_all))
-check("source: only mailto is kaylakang2323@gmail.com", set(re.findall(r"mailto:([^\"'?]+)", src_all)) == {EMAIL})
+check("source: only mailto is softspotstudio.kr@gmail.com AND header + footer show the new address (4×)",
+      set(re.findall(r"mailto:([^\"'?]+)", src_all)) == {EMAIL} and src_html.count(EMAIL) == 4 and OLD_EMAIL not in src_all,
+      (sorted(set(re.findall(r"mailto:([^\"'?]+)", src_all))), src_html.count(EMAIL), OLD_EMAIL in src_all))
 check("source: no external CDN / font / script requests in markup",
       not re.search(r"@import|fonts\.googleapis|cdn\.|unpkg|jsdelivr|<script[^>]+src=\"http", src_all))
-check("source: no <iframe> / autoplay attribute in initial HTML — BGM player is created only on click",
+check("source: no <iframe> / autoplay attribute in initial HTML — BGM iframe is created only on click",
       "<iframe" not in src_html and "autoplay" not in src_html)
 
 hrefs_src = sorted(re.findall(r'<a\b[^>]*?href="([^"]+)"', src_html))
@@ -81,9 +85,9 @@ expected_hrefs = sorted(
      KIT_SHOP, KM + "943630", KM + "1015209", KM + "1015318", KM + "1016266",  # kids selling cards (kit has 2 links)
      KM + "1015056", KM + "1016460",  # life selling cards
      IG, "mailto:" + EMAIL, "#top",  # footer
-     PLAYLIST]  # BGM fallback note
+     PLAYLIST]  # mini player bar 'open in YouTube ↗'
 )
-check("source: exactly 15 anchors — skip, header(IG·mailto), 7 sale links (kit 2), footer(3), BGM fallback note",
+check("source: exactly 15 anchors — skip, brand(#top), header(IG·mailto), 7 sale links (kit 2), footer(3), mini player ↗",
       hrefs_src == expected_hrefs, hrefs_src)
 
 # tone guards — strong sales words must be gone
@@ -95,10 +99,26 @@ for s in ["필요해서 직접 만들고,", "혹시 쓰실 분 있을까 싶어"
           "Comfort for Every Sense.", "만든 것 20 · 2026년 12월",
           "아이 · 배움", "나 · 배움", "여행 · 생활", "놀이 · 취미",
           "아이와 함께 쓰는 아홉 가지", "매일 조금씩, 나를 위한 세 가지", "여행과 일상의 다섯 가지", "놀고 쉬는 세 가지",
-          "《Voyage》", "29,000원~", "크몽에서 보기", "판매 페이지", "39,000원~", "19,000원~", "14,900원~",
+          "Voyage", "왕초보 엄마표 영어 일주일 완성킷", "29,000원~", "크몽에서 보기", "판매 페이지", "39,000원~", "19,000원~", "14,900원~",
           "포켓몬 스티커북", "별빛 요정 요가", "K-POP 댄스 연습", "데일리 모닝 CNN", "중국어 쉐도잉",
-          "준비 중", "직접 사용 중", "BGM"]:
+          "직접 사용 중", "BGM", "Quiet Afternoon · Playlist", "근막 운동 · 신체 해부 애니메이션 PT 코치"]:
     check(f"copy: '{s[:28]}'", s in visible_src or s in attrs_src)
+
+# all 20 cards are live / in use — no '준비 중' anywhere
+check("status: no '준비 중' / is-prep anywhere in source (all 20 are 직접 사용 중)",
+      "준비 중" not in src_all and "is-prep" not in src_all and 'data-status="prep"' not in src_html)
+for _t in ["스케치모음집", "오이일기", "K-POP 댄스 연습"]:
+    check(f"status: '{_t}' card is 직접 사용 중 (is-use label + data-status=use)",
+          f'data-title="{_t}"' in src_html and re.search(r'data-title="' + re.escape(_t) + r'"[^>]*data-status="use" data-status-label="직접 사용 중"', src_html) is not None)
+
+# titles — the two 《》 book-title brackets are gone (Voyage · 왕초보 엄마표 영어 일주일 완성킷)
+check("titles: no 《》 around Voyage / 왕초보 엄마표 영어 일주일 완성킷 anywhere in source",
+      "《Voyage》" not in src_all and "《왕초보 엄마표 영어 일주일 완성킷》" not in src_all)
+check("titles: card names are 'Voyage' and '왕초보 엄마표 영어 일주일 완성킷'",
+      '<span class="card-name">Voyage</span>' in src_html and '<span class="card-name">왕초보 엄마표 영어 일주일 완성킷</span>' in src_html
+      and 'aria-label="Voyage — 크몽에서 보기 (새 창)"' in src_html
+      and 'aria-label="왕초보 엄마표 영어 일주일 완성킷 — 판매 페이지 (새 창)"' in src_html
+      and 'aria-label="왕초보 엄마표 영어 일주일 완성킷 — 크몽에서 보기 (새 창)"' in src_html)
 
 # removed items must be gone
 for gone in ["보이지 않는 구조를 보다", "结构透镜", "Structure Lens", "EP Quiet Afternoon", "Kayla Kang — mywork",
@@ -119,15 +139,21 @@ for r, d, fs in os.walk(os.path.join(APP, "assets")):
 check("source: no unused stray assets (store stays light)", not stray, stray)
 check("source: catalog.js removed (static markup only)", not os.path.exists(os.path.join(APP, "catalog.js")))
 
-# BGM static wiring
-check("bgm: playlist id PLAFzZSF_Z9UY in app.js + playlist URL in fallback note",
-      "PLAFzZSF_Z9UY" in src_js and PLAYLIST in src_html)
-check("bgm: lazy YouTube IFrame API + privacy-friendly youtube-nocookie host",
-      YT_API in src_js and YT_NOCOOKIE in src_js and "onYouTubeIframeAPIReady" in src_js)
-check("bgm: button starts OFF in markup (aria-pressed=\"false\", label BGM, note hidden)",
-      'id="bgmToggle" type="button" aria-pressed="false"' in src_html and 'id="bgmNote" role="status" hidden' in src_html)
-check("bgm: fallback note tells the user where to listen if playback fails",
-      "음악을 불러오지 못했어요." in src_html and "유튜브에서 듣기" in src_html)
+# BGM static wiring — floating mini player, closed by default
+check("bgm: exact youtube-nocookie embed src (playlist PLAFzZSF_Z9UY, playsinline, rel=0, modestbranding) in app.js",
+      EMBED_SRC in src_js and "https://www.youtube-nocookie.com/embed/videoseries" in src_js)
+check("bgm: mini player closed in markup (<aside id=\"bgmMini\" ... hidden>) + button starts OFF (aria-pressed=false, BGM)",
+      re.search(r'<aside class="bgm-mini" id="bgmMini"[^>]*\shidden>', src_html) is not None
+      and 'id="bgmToggle" type="button" aria-pressed="false"' in src_html and '<span class="bgm-label">BGM</span>' in src_html)
+check("bgm: top bar has 'Quiet Afternoon · Playlist' + ↗ YouTube playlist link (new tab) + × close button",
+      '<span class="bgm-mini-title">Quiet Afternoon · Playlist</span>' in src_html
+      and 'class="bgm-mini-open" href="' + PLAYLIST + '" target="_blank" rel="noopener"' in src_html
+      and 'id="bgmMiniClose"' in src_html and 'id="bgmMiniFrame"' in src_html)
+check("bgm: old hidden 1x1 YT.Player / iframe_api / fallback toast fully removed (no duplicate code)",
+      all(x not in src_all for x in ["bgmNote", "bgmPlayer", "bgm-note", "bgm-player", "iframe_api", "onYouTubeIframeAPIReady", "yt-iframe-api", "YT.Player", "음악을 불러오지 못했어요"]))
+check("bgm css: desktop card 300px + 16:9 iframe + mobile <=520px safe-area bottom bar",
+      "width:300px" in src_css and "aspect-ratio:16/9" in src_css and "@media (max-width:520px)" in src_css
+      and "env(safe-area-inset-bottom" in src_css)
 
 # font coverage — every character on the page is in a self-hosted font
 from fontTools.ttLib import TTFont
@@ -170,8 +196,8 @@ st_p, final_p, body_p = http_status(PLAYLIST)
 t_p = re.search(r"<title>([^<]*)</title>", body_p or "")
 check("http: YouTube playlist PLAFzZSF_Z9UY → 200 · 'Quiet Afternoon'", st_p == 200 and bool(t_p) and "Quiet Afternoon" in t_p.group(1),
       (st_p, t_p.group(1) if t_p else None))
-st_a, final_a, body_a = http_status(YT_API)
-check("http: YouTube iframe_api → 200", st_a == 200, st_a)
+st_e, final_e, body_e = http_status(EMBED_SRC)
+check("http: YouTube nocookie embed URL (videoseries?list=PLAFzZSF_Z9UY…) → 200", st_e == 200 and "videoseries" in (body_e or ""), (st_e, final_e[:120]))
 
 # ---------------------------------------------------------------- browser
 srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1", "--directory", APP],
@@ -201,10 +227,10 @@ def scroll_all(pg):
 
 EXPECTED_CATS = [
     ("kids", "01 아이 · 배움", "아이와 함께 쓰는 아홉 가지", [
-        "《왕초보 엄마표 영어 일주일 완성킷》", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음",
+        "왕초보 엄마표 영어 일주일 완성킷", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음",
         "은서의 다국어 놀이터", "스케치모음집", "별빛 요정 요가", "포켓몬 스티커북", "La Galerie de Candy"]),
     ("self", "02 나 · 배움", "매일 조금씩, 나를 위한 세 가지", ["데일리 모닝 CNN", "중국어 쉐도잉", "조용한 문학 서재"]),
-    ("life", "03 여행 · 생활", "여행과 일상의 다섯 가지", ["《Voyage》", "오늘의 식탁", "오이일기", "PT STUDIO", "태극권 연습"]),
+    ("life", "03 여행 · 생활", "여행과 일상의 다섯 가지", ["Voyage", "오늘의 식탁", "오이일기", "PT STUDIO", "태극권 연습"]),
     ("play", "04 놀이 · 취미", "놀고 쉬는 세 가지", ["K-POP 댄스 연습", "크리스마스 타운", "마음 쉼터"]),
 ]
 
@@ -263,7 +289,7 @@ try:
                     };
                 }),
             })),
-            bgm: (() => { const b = document.getElementById('bgmToggle'); const host = document.getElementById('bgmPlayer'); return {pressed: b.getAttribute('aria-pressed'), label: b.innerText.trim(), noteHidden: document.getElementById('bgmNote').hidden, iframe: !!document.querySelector('iframe'), ytScript: !!document.getElementById('yt-iframe-api'), hostTag: host ? host.tagName : null}; })(),
+            bgm: (() => { const b = document.getElementById('bgmToggle'); const m = document.getElementById('bgmMini'); const f = document.getElementById('bgmMiniFrame'); return {pressed: b.getAttribute('aria-pressed'), label: b.innerText.trim(), hidden: m.hidden, iframe: !!document.querySelector('iframe'), frameKids: f ? f.children.length : -1, ytScript: !!document.getElementById('yt-iframe-api'), barTitle: m.querySelector('.bgm-mini-title').innerText.trim(), openHref: m.querySelector('.bgm-mini-open').getAttribute('href'), openTarget: m.querySelector('.bgm-mini-open').getAttribute('target'), hasClose: !!m.querySelector('#bgmMiniClose')}; })(),
             allA: Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href')),
         })""")
 
@@ -283,25 +309,26 @@ try:
               [(c["id"], c["title"], len(c["cards"])) for c in cats])
         check("categories: tint alternates ivory / ivory-2 / ivory / ivory-2",
               [c["tint"] for c in cats] == [False, True, False, True], [c["tint"] for c in cats])
-        check("cards: all 20 titles match the agreed category order",
+        check("cards: all 20 titles match the agreed category order (no 《》 on Voyage / 왕초보 엄마표 영어 일주일 완성킷)",
               [c["title"] for c in cats[0]["cards"]] == EXPECTED_CATS[0][3] and
               [c["title"] for c in cats[1]["cards"]] == EXPECTED_CATS[1][3] and
               [c["title"] for c in cats[2]["cards"]] == EXPECTED_CATS[2][3] and
-              [c["title"] for c in cats[3]["cards"]] == EXPECTED_CATS[3][3],
+              [c["title"] for c in cats[3]["cards"]] == EXPECTED_CATS[3][3]
+              and not any("《" in c["title"] or "》" in c["title"] for cat in cats for c in cat["cards"]),
               [c["title"] for cat in cats for c in cat["cards"]])
 
         all_cards = [c for cat in cats for c in cat["cards"]]
         sale = [c for c in all_cards if c["sale"]]
         use = [c for c in all_cards if not c["sale"]]
         check("selling cards: exactly 6 (kit · museum · history · piano · voyage · table)", len(sale) == 6 and [c["title"] for c in sale] ==
-              ["《왕초보 엄마표 영어 일주일 완성킷》", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음", "《Voyage》", "오늘의 식탁"],
+              ["왕초보 엄마표 영어 일주일 완성킷", "이야기 미술관", "은서의 지구 역사 탐험", "은서의 피아노 첫걸음", "Voyage", "오늘의 식탁"],
               [c["title"] for c in sale])
         sale_expect = {
-            "《왕초보 엄마표 영어 일주일 완성킷》": ("14,900원~", KM + "943630", KIT_SHOP, "판매 페이지 ↗"),
+            "왕초보 엄마표 영어 일주일 완성킷": ("14,900원~", KM + "943630", KIT_SHOP, "판매 페이지 ↗"),
             "이야기 미술관": ("39,000원~", KM + "1015209", None, None),
             "은서의 지구 역사 탐험": ("29,000원~", KM + "1015318", None, None),
             "은서의 피아노 첫걸음": ("29,000원~", KM + "1016266", None, None),
-            "《Voyage》": ("29,000원~", KM + "1015056", None, None),
+            "Voyage": ("29,000원~", KM + "1015056", None, None),
             "오늘의 식탁": ("19,000원~", KM + "1016460", None, None),
         }
         sale_ok = True
@@ -321,15 +348,19 @@ try:
         st_count = {}
         for c in use:
             st_count[c["status"]] = st_count.get(c["status"], 0) + 1
-        check("non-selling status labels: 3 준비 중 (스케치모음집·오이일기·K-POP 댄스 연습) / 11 직접 사용 중",
-              st_count == {"준비 중": 3, "직접 사용 중": 11}
-              and [c["title"] for c in use if c["status"] == "준비 중"] == ["스케치모음집", "오이일기", "K-POP 댄스 연습"], st_count)
+        check("non-selling status labels: all 14 직접 사용 중 (스케치모음집·오이일기·K-POP 댄스 연습 포함) — 0 준비 중, every status uses is-use",
+              st_count == {"직접 사용 중": 14} and all("is-use" in (c["statusCls"] or "") for c in use)
+              and all(t in [x["title"] for x in use] for t in ["스케치모음집", "오이일기", "K-POP 댄스 연습"]), st_count)
         sticker = [c for c in use if c["title"] == "포켓몬 스티커북"][0]
         check("포켓몬 스티커북: only the quiet '직접 사용 중' label — no link, no price, no Kmong, no pages.dev",
               sticker["status"] == "직접 사용 중" and sticker["anchors"] == 0 and sticker["price"] is None and "is-use" in sticker["statusCls"]
               and "스티커" in sticker["line"], sticker)
-        check("one-line descriptions all short (≤ 15 chars without spaces)",
-              all(5 < len(c["line"].replace(" ", "")) <= 15 for c in all_cards), [(c["line"], len(c["line"].replace(" ", ""))) for c in all_cards if not 5 < len(c["line"].replace(" ", "")) <= 15])
+        check("one-line descriptions all short (≤ 20 chars without spaces) and PT STUDIO line = '근막 운동 · 신체 해부 애니메이션 PT 코치'",
+              all(5 < len(c["line"].replace(" ", "")) <= 20 for c in all_cards)
+              and [c["line"] for c in all_cards if c["title"] == "PT STUDIO"] == ["근막 운동 · 신체 해부 애니메이션 PT 코치"]
+              and "노션" not in src_all
+              and 'data-title="PT STUDIO" data-line="근막 운동 · 신체 해부 애니메이션 PT 코치"' in src_html,
+              [(c["line"], len(c["line"].replace(" ", ""))) for c in all_cards if not 5 < len(c["line"].replace(" ", "")) <= 20])
 
         hrefs = data["allA"]
         allowed_dom = (IG, KIT_SHOP, PLAYLIST) + tuple(KM + g for g in KMONG)
@@ -367,8 +398,9 @@ try:
               hit["altHref"] == KIT_SHOP and "card-link--alt" in (hit["altHit"] or ""), hit)
 
         # BGM defaults
-        check("bgm: starts OFF — aria-pressed=false, label 'BGM', note hidden, no iframe, no YouTube script",
-              data["bgm"] == {"pressed": "false", "label": "BGM", "noteHidden": True, "iframe": False, "ytScript": False, "hostTag": "DIV"}, data["bgm"])
+        check("bgm: starts OFF — aria-pressed=false, label 'BGM', mini player hidden (frame empty), no iframe, no YouTube script",
+              data["bgm"] == {"pressed": "false", "label": "BGM", "hidden": True, "iframe": False, "frameKids": 0, "ytScript": False,
+                              "barTitle": "Quiet Afternoon · Playlist", "openHref": PLAYLIST, "openTarget": "_blank", "hasClose": True}, data["bgm"])
 
         # modal behaviour (non-selling card)
         pg.locator(".card-btn[aria-haspopup='dialog']").nth(0).click()  # 은서의 다국어 놀이터
@@ -402,80 +434,64 @@ try:
         check("shot: desktop full page saved at downloads/softspot_v3_desktop_1230.png (1440 wide, full height)",
               ds[0] == 1440 and ds[1] > 2500, ds)
 
-        # ------- BGM real click (network): loads API · creates playlist iframe · playing state OR graceful fallback note
+        # ------- BGM mini player: click → floating card opens bottom-right with the standard YouTube embed iframe
+        MINI_JS = """() => { const b = document.getElementById('bgmToggle'); const m = document.getElementById('bgmMini'); const f = document.getElementById('bgmMiniFrame');
+            const fm = f.querySelector('iframe'); const r = m.getBoundingClientRect(); const br = f.getBoundingClientRect(); const fr = fm ? fm.getBoundingClientRect() : null;
+            const o = m.querySelector('.bgm-mini-open'); const x = document.querySelector('#bgmMiniClose');
+            return {pressed: b.getAttribute('aria-pressed'), label: b.innerText.trim(), cls: b.className, hidden: m.hidden,
+                    iframe: !!fm, src: fm ? fm.getAttribute('src') : null, allow: fm ? fm.getAttribute('allow') : null,
+                    fullscreen: fm ? fm.hasAttribute('allowfullscreen') : false, nIframes: document.querySelectorAll('iframe').length,
+                    title: m.querySelector('.bgm-mini-title').innerText.trim(), openHref: o.getAttribute('href'), openTarget: o.getAttribute('target'), openRel: o.getAttribute('rel'),
+                    closeAria: x.getAttribute('aria-label'),
+                    box: {left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), bottom: Math.round(r.bottom)},
+                    frame: {w: Math.round(br.width), h: Math.round(br.height)}, ifr: fr ? {w: Math.round(fr.width), h: Math.round(fr.height)} : null,
+                    vw: window.innerWidth, vh: window.innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+                    active: document.activeElement ? document.activeElement.id : null}; }"""
+        pg.evaluate("window.scrollTo(0,0)")
+        pg.wait_for_timeout(200)
         pg.click("#bgmToggle")
-        bgm_ev = None
-        for _ in range(14):
-            pg.wait_for_timeout(1000)
-            bgm_ev = pg.evaluate("""() => { const b = document.getElementById('bgmToggle'); const h = document.getElementById('bgmPlayer'); const f = h && h.tagName === 'IFRAME' ? h : null;
-                return {pressed: b.getAttribute('aria-pressed'), label: b.innerText.trim(), cls: b.className,
-                        noteHidden: document.getElementById('bgmNote').hidden, iframe: !!f, src: f ? f.src : '',
-                        ytScript: !!document.getElementById('yt-iframe-api')}; }""")
-            if bgm_ev["pressed"] == "true" or not bgm_ev["noteHidden"]:
-                break
+        pg.wait_for_timeout(1200)
+        m1 = pg.evaluate(MINI_JS)
+        check("bgm: click opens the floating mini player (hidden=false) and button turns ON ('BGM 켜짐', aria-pressed=true, is-on)",
+              (not m1["hidden"]) and m1["pressed"] == "true" and m1["label"] == "BGM 켜짐" and "is-on" in m1["cls"], m1)
+        check("bgm: immediately inserts exactly one standard youtube-nocookie embed iframe with the agreed src / allow / allowfullscreen",
+              m1["iframe"] and m1["nIframes"] == 1 and m1["src"] == EMBED_SRC and m1["allow"] == EMBED_ALLOW and m1["fullscreen"],
+              (m1["nIframes"], m1["src"], m1["allow"], m1["fullscreen"]))
+        check("bgm: top bar shows 'Quiet Afternoon · Playlist' + ↗ YouTube playlist link (new tab) + × close button ('BGM 닫기')",
+              m1["title"] == "Quiet Afternoon · Playlist" and m1["openHref"] == PLAYLIST and m1["openTarget"] == "_blank" and "noopener" in (m1["openRel"] or "")
+              and m1["closeAria"] == "BGM 닫기", (m1["title"], m1["openHref"], m1["openTarget"], m1["closeAria"]))
+        check("bgm: desktop card ~300px wide at bottom-right, 16:9 iframe (~169px tall), zero horizontal overflow",
+              abs(m1["box"]["w"] - 300) <= 2 and abs(m1["frame"]["w"] - 298) <= 2 and abs(m1["frame"]["h"] - m1["frame"]["w"] * 9 / 16) <= 1.5
+              and m1["vw"] - m1["box"]["right"] <= 30 and m1["vh"] - m1["box"]["bottom"] <= 30
+              and m1["box"]["top"] > m1["vh"] / 2 and m1["box"]["left"] > m1["vw"] / 2 and m1["sw"] <= m1["cw"], m1)
         yt_reqs = [u for u in net if "youtube" in u]
-        check("bgm(real): first click lazy-loads iframe_api + creates YouTube playlist iframe (list=PLAFzZSF_Z9UY, listType=playlist)",
-              bgm_ev["ytScript"] and bgm_ev["iframe"] and "list=PLAFzZSF_Z9UY" in bgm_ev["src"] and "listType=playlist" in bgm_ev["src"]
-              and any("iframe_api" in u for u in yt_reqs), (bgm_ev["ytScript"], bgm_ev["src"][:200], len(yt_reqs)))
-        played = bgm_ev["pressed"] == "true"
-        if played:
-            check("bgm(real): YouTube started playing → button ON ('BGM 켜짐', aria-pressed=true)", True, bgm_ev)
-        else:
-            check("bgm(real): this host is blocked by YouTube's bot-check → button falls back OFF + note visible with playlist link",
-                  bgm_ev["pressed"] == "false" and bgm_ev["noteHidden"] is False and bgm_ev["label"] == "BGM",
-                  {"label": bgm_ev["label"], "noteHidden": bgm_ev["noteHidden"]})
-        report["bgm_real"] = {"played": played, "state": bgm_ev, "yt_requests": len(yt_reqs)}
-        ctx.close()
+        check("bgm(real): clicking actually requests the YouTube embed (youtube-nocookie.com/embed/videoseries?list=PLAFzZSF_Z9UY…)",
+              any("youtube-nocookie.com/embed/videoseries" in u and "list=PLAFzZSF_Z9UY" in u for u in yt_reqs), yt_reqs[:4])
+        report["bgm_embed_requests"] = yt_reqs[:12]
+        report["desktop_console_after_bgm"] = bucket[:8]
+        os.makedirs(os.path.dirname(SHOT_MINI_LOCAL), exist_ok=True)
+        pg.screenshot(path=SHOT_MINI_LOCAL)
 
-        # ------- BGM logic with a mock YT player (deterministic: play → pause → resume → error)
-        ctx2 = browser.new_context(viewport={"width": 1440, "height": 900})
-        pg2 = ctx2.new_page()
-        pg2.route("**/youtube.com/**", lambda route: route.abort())
-        pg2.route("**/youtube-nocookie.com/**", lambda route: route.abort())
-        pg2.add_init_script("""
-            window.__ytCalls = [];
-            window.YT = { Player: function (el, opts) {
-                var self = this;
-                window.__ytOpts = opts;
-                self.getPlayerState = function () { return window.__ytState === undefined ? -1 : window.__ytState; };
-                self.playVideo = function () { window.__ytCalls.push('playVideo'); };
-                self.pauseVideo = function () { window.__ytCalls.push('pauseVideo'); };
-                setTimeout(function () { if (opts.events.onReady) opts.events.onReady({ target: self }); }, 0);
-            } };
-        """)
-        pg2.goto(BASE, wait_until="load", timeout=45000)
-        pg2.wait_for_timeout(400)
-        pg2.click("#bgmToggle")
-        pg2.wait_for_timeout(200)
-        s1 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), calls: window.__ytCalls.slice(), vars: window.__ytOpts && window.__ytOpts.playerVars, host: window.__ytOpts && window.__ytOpts.host})")
-        check("bgm(mock): click creates player with playlist vars (list, listType, loop, autoplay) on youtube-nocookie + calls playVideo",
-              s1["vars"] and s1["vars"].get("list") == "PLAFzZSF_Z9UY" and s1["vars"].get("listType") == "playlist" and s1["vars"].get("loop") == 1
-              and "playVideo" in s1["calls"] and s1["host"] == YT_NOCOOKIE and s1["pressed"] == "false", s1)
-        pg2.evaluate("() => window.__ytOpts.events.onStateChange({ data: 1 })")  # PLAYING
-        pg2.wait_for_timeout(120)
-        s2 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), cls: document.getElementById('bgmToggle').className})")
-        check("bgm(mock): PLAYING state → button ON ('BGM 켜짐', aria-pressed=true, is-on)", s2["pressed"] == "true" and s2["label"] == "BGM 켜짐" and "is-on" in s2["cls"], s2)
-        pg2.evaluate("() => { window.__ytState = 1; }")
-        pg2.click("#bgmToggle")
-        pg2.wait_for_timeout(150)
-        s3 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), calls: window.__ytCalls.slice()})")
-        check("bgm(mock): second click pauses (pauseVideo) → button OFF ('BGM', aria-pressed=false)",
-              s3["pressed"] == "false" and s3["label"] == "BGM" and s3["calls"][-1] == "pauseVideo", s3)
-        pg2.evaluate("() => { window.__ytState = 2; }")
-        pg2.click("#bgmToggle")
-        pg2.wait_for_timeout(120)
-        s4 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), calls: window.__ytCalls.slice()})")
-        pg2.evaluate("() => window.__ytOpts.events.onStateChange({ data: 1 })")
-        pg2.wait_for_timeout(120)
-        s5 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim()})")
-        check("bgm(mock): third click resumes (playVideo) → loading → PLAYING → ON again",
-              s4["calls"][-1] == "playVideo" and s4["label"] == "BGM …" and s5["pressed"] == "true" and s5["label"] == "BGM 켜짐", (s4, s5))
-        pg2.evaluate("() => window.__ytOpts.events.onError({ data: 150 })")  # error → fallback
-        pg2.wait_for_timeout(120)
-        s6 = pg2.evaluate("() => ({pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim(), noteHidden: document.getElementById('bgmNote').hidden, noteText: document.getElementById('bgmNote').innerText.trim(), noteLink: document.querySelector('#bgmNote a').getAttribute('href')})")
-        check("bgm(mock): player error → button OFF + fallback note visible with '유튜브에서 듣기 ↗' → playlist",
-              s6["pressed"] == "false" and s6["label"] == "BGM" and s6["noteHidden"] is False and "유튜브에서 듣기" in s6["noteText"] and s6["noteLink"] == PLAYLIST, s6)
-        ctx2.close()
+        # × closes → iframe removed from DOM (sound stops), button OFF, focus returns to BGM
+        pg.click("#bgmMiniClose")
+        pg.wait_for_timeout(300)
+        m2 = pg.evaluate(MINI_JS)
+        check("bgm: × closes — iframe removed from DOM (frame empty, 0 iframes), mini hidden, button back OFF ('BGM', aria-pressed=false), focus on BGM",
+              m2["hidden"] and not m2["iframe"] and m2["nIframes"] == 0 and m2["pressed"] == "false" and m2["label"] == "BGM"
+              and "is-on" not in m2["cls"] and m2["frame"]["w"] == 0 and m2["active"] == "bgmToggle", m2)
+
+        # ♫ BGM toggles: click opens again with a fresh iframe → click again closes
+        pg.click("#bgmToggle")
+        pg.wait_for_timeout(400)
+        m3 = pg.evaluate(MINI_JS)
+        check("bgm: pressing ♫ BGM again re-opens the mini player with a fresh iframe (same src, ON)",
+              (not m3["hidden"]) and m3["iframe"] and m3["nIframes"] == 1 and m3["src"] == EMBED_SRC and m3["pressed"] == "true" and m3["label"] == "BGM 켜짐", m3)
+        pg.click("#bgmToggle")
+        pg.wait_for_timeout(300)
+        m4 = pg.evaluate(MINI_JS)
+        check("bgm: pressing ♫ BGM a second time toggles closed — iframe removed, OFF",
+              m4["hidden"] and not m4["iframe"] and m4["nIframes"] == 0 and m4["pressed"] == "false" and m4["label"] == "BGM", m4)
+        ctx.close()
 
         # ============ TABLET 820×1180 overflow
         ctx3 = browser.new_context(viewport={"width": 820, "height": 1180}, device_scale_factor=1)
@@ -526,6 +542,24 @@ try:
         ms = _Im.open(SHOT_MOBILE).size
         check("shot: mobile full page saved at downloads/softspot_v3_mobile_1230.png (780px @2x = 390 CSS wide, full height)",
               ms[0] in (390, 780) and ms[1] > 2500, ms)
+
+        # mobile mini player: bottom bar with 12px side margins + safe-area bottom, 16:9 iframe, no horizontal overflow
+        pg4.evaluate("window.scrollTo(0,0)")
+        pg4.wait_for_timeout(200)
+        pg4.tap("#bgmToggle")
+        pg4.wait_for_timeout(1200)
+        mm = pg4.evaluate(MINI_JS)
+        check("mobile 390: mini player opens as a bottom bar (12px side margins, full width, above safe-area bottom), exact iframe src, no overflow",
+              (not mm["hidden"]) and mm["pressed"] == "true" and mm["label"] == "BGM 켜짐" and mm["iframe"] and mm["nIframes"] == 1 and mm["src"] == EMBED_SRC
+              and abs(mm["box"]["left"] - 12) <= 1 and abs(mm["vw"] - mm["box"]["right"] - 12) <= 1
+              and mm["vh"] - 24 <= mm["box"]["bottom"] <= mm["vh"] - 10
+              and abs(mm["frame"]["h"] - mm["frame"]["w"] * 9 / 16) <= 1.5 and mm["sw"] <= mm["cw"], mm)
+        pg4.screenshot(path="/workspace/tmp/softspot_v3/miniplayer_mobile_local_1230.png")
+        pg4.tap("#bgmMiniClose")
+        pg4.wait_for_timeout(300)
+        mm2 = pg4.evaluate("() => ({hidden: document.getElementById('bgmMini').hidden, iframes: document.querySelectorAll('iframe').length, pressed: document.getElementById('bgmToggle').getAttribute('aria-pressed'), label: document.getElementById('bgmToggle').innerText.trim()})")
+        check("mobile 390: × closes — iframe removed, button OFF",
+              mm2["hidden"] and mm2["iframes"] == 0 and mm2["pressed"] == "false" and mm2["label"] == "BGM", mm2)
         ctx4.close()
 
         browser.close()
