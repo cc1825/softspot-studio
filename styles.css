@@ -361,6 +361,7 @@ em{font-style:italic}
   }
   .modal-media{
     aspect-ratio:auto;max-height:none;height:auto;min-height:0;align-self:stretch;
+    display:flex;align-items:center;
     border-bottom:0;border-right:1px solid var(--line);
   }
   .carousel{height:auto;aspect-ratio:16/10}
