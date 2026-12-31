@@ -1,7 +1,30 @@
-# softspot studio — 종류별 쇼룸 v3 · 유튜브 미니 플레이어 (2026-12-30)
+# softspot studio — 종류별 쇼룸 v3 · 유튜브 미니 플레이어 (2026-12-30 · 12-31 갱신)
 
 `softspot studio` 상점 페이지를 **종류별(카테고리) 쇼룸 v3 + 플로팅 유튜브 미니 플레이어**로 개편한 버전.
 (v1 16종 상점은 `work/softspot-store-v1-backup/`, v2 담백한 3단 쇼룸은 git 이력 `89970ff` + 워크트리 이전 상태에 있음.)
+
+## 2026-12-31 반영분 (크몽 신규 5종 링크 연결 · 데스크톱 상세 모달 정리)
+### 1) 크몽 신규 5종(12-31 15:55~16:00 CST 승인) — `더 보기 ↗` 링크 연결 · 연결 카드 6 → **11 / 20**
+| 카드 | 카드 상태 표기 | 모달 링크 | 크몽 제목 · 최저가 (HTTP 200 확인) |
+|---|---|---|---|
+| 스케치모음집 | `• 직접 사용 중` | https://kmong.com/gig/1025656 | 스케치모음집 - 아이 그림 성장 갤러리 웹앱 제작 · 19,000원~ |
+| 오이일기 | `• 직접 사용 중` | https://kmong.com/gig/1025725 | 오이일기 - AI 친구가 댓글 다는 일기장 웹앱 제작 · 19,000원~ |
+| K-POP 댄스 연습 | `• 직접 사용 중` | https://kmong.com/gig/1025810 | 거울모드 댄스 연습 웹앱 - 2분할 녹화 따라하기 · 29,000원~ |
+| 태극권 연습 | `• 직접 사용 중` | https://kmong.com/gig/1025876 | 태극권 연습 웹앱 - 24식 가이드 2분할 녹화 · 29,000원~ |
+| PT STUDIO | `• 직접 사용 중` | https://kmong.com/gig/1025979 | PT STUDIO - 3D 코치 홈트 루틴 웹앱 제작 · 29,000원~ |
+
+- 기존 판매 6종(완성킷·미술관·지구 역사·피아노·Voyage·오늘의 식탁) 링크·가격·`판매 중` 표기는 그대로. 새 5종은 브리프대로 **`직접 사용 중` 상태·가격 표기 없음**만 유지하고, `data-href`만 추가(카드 외형·바깥 그리드의 `더 보기 →`는 변화 없음). 모달 안쪽에만 `더 보기 ↗` 버튼이 생김(가격 줄 없이 오른쪽 정렬).
+- `data-href` 11개 전부 실제 HTTP 200 · `<title>` · `lowPrice`(19000/19000/29000/29000/29000) · `firstApprovedDateTime` 확인.
+
+### 2) 데스크톱 상세 모달 — 2단 레이아웃으로 정리 (겹침/잘림 수정)
+- 재현: `2134e91`의 `max-height:50dvh` 미디어 + 세로 1단 카드가 1440×900에선 829px로 겨우 들어가지만, 실제 노트북 창(1280×720·1366×768 등, 브라우저 안쪽 높이 610~660)에선 카드가 넘쳐 **하단 `더 보기 ↗` 버튼이 카드 경계에 잘려 보였고**, `max-height`가 걸릴 때 16:10 미디어가 가로로 줄어 **오른쪽에 빈 기둥(gutter)**이 생겼음. 1440×900에서도 미디어가 720px만 차지하고 80px 빈칸이 있었음 → 점·화살표가 카드가 아닌 이미지 폭 기준으로 놓여 하단 버튼 줄과 어긋나 보임.
+- 수정: `@media (min-width:760px) and (orientation:landscape)`에서만 `.modal-card`를 **2단 그리드**(`minmax(0,1.22fr) minmax(0,1fr)`, 최대 폭 1080px)로. 왼쪽 = 16:10 미디어가 **열 폭을 꽉 채우고**(`.carousel`이 16:10 박스, 높이 `aspect-ratio`), 오른쪽 = 상세 본문(`max-height:calc(100dvh - 28px)` 안에서만 스크롤, `더 보기 ↗` 줄은 `margin-top:auto`로 바닥 고정). 카드 높이 414px(1440×900) → 610px 높이 창에서도 통째로 보임.
+- 캐러셀 화살표·점·`1 / N` 카운터는 `#mCarousel` 안으로 옮겨 **이미지 박스 기준**으로 절대배치(모바일 1단에선 기존과 동일). 세로(iPad 820×1180 등)와 ≤700px 모바일은 기존 1단 배치 그대로.
+- 내용·디자인 토큰·카피·이미지·BGM 미니 플레이어·`은서` 0건·이메일 `softspotstudio.kr@gmail.com` 변경 없음.
+
+### 검증 (`verify.py` 갱신 → **165 / 165 PASS**)
+- 신규: 11/20 카드 `data-href` 매핑(6 판매 + 5 신규), 신규 5장 카드가 `직접 사용 중`·가격 없음·`data-shop` 없음 유지, 모달 20개 전부 2단·16:10 미디어·카드/본문 잘림 없음·`더 보기 ↗` 버튼이 카드와 뷰포트 안에 온전히·점과 액션 줄 비겹침, **짧은 노트북 창 1280×620**에서 샘플 5개 모달 fits, 신규 링크 모달 스크린샷 2장.
+- 스크린샷: `downloads/softspot_v3_desktop_1231.png`(1440 전체) · `downloads/softspot_v3_mobile_1231.png`(390 @2x 전체) · `downloads/softspot_modal_carousel_desktop_1231.png`(이야기 미술관 모달) · `downloads/softspot_modal_newlink_desktop_1231.png`(스케치모음집 모달 · `더 보기 ↗`) · `downloads/softspot_modal_carousel_mobile_1231.png` · `downloads/softspot_modal_newlink_mobile_1231.png`(오이일기 모달 · `더 보기 ↗`).
 
 ## 2026-12-30 저녁 반영분 (아이 이름 빼기 · 20개 상세 모달 캐러셀 · '더 보기' 통일)
 ### 1) 아이 이름 빼기 — 공개 페이지 `은서` 10곳 → 0건
@@ -62,12 +85,12 @@
 ## 톤·자산
 - 문구 톤·로고·팔레트 유지: Warm Ivory `#FAF7F2` / `#F4EFEA` · Charcoal `#1C1B1A` · Dusty Lilac `#A894B5`, Option C 로고(21노드 S + 라일락 O) 헤더·푸터 인라인 SVG.
 - 강한 세일즈 문구 0건(verify.py가 소스에서 차단). 카드 모양은 v2와 같은 썸네일(16:10) + 이름 + 한 줄 + (가격·크몽 링크 | 상태 라벨).
-- 외부 URL은 Instagram · 크몽 6종 · 완성킷 판매 페이지 · YouTube 플레이리스트 링크 · `youtube-nocookie.com` embed src 뿐. **github.io / pages.dev / netlify 0건**. 메일은 `softspotstudio.kr@gmail.com` 뿐.
+- 외부 URL은 Instagram · 크몽 11종(판매 6 + 신규 5, 12-31) · 완성킷 판매 페이지 · YouTube 플레이리스트 링크 · `youtube-nocookie.com` embed src 뿐. **github.io / pages.dev / netlify 0건**. 메일은 `softspotstudio.kr@gmail.com` 뿐.
 - `assets/shots/` 20장 WebP(960×600): 기존 15장 유지(`galerie` 포함) + `yoga·kpop`(v1 백업) + `stickerbook·cnn·chinese`(신규 캡처). 뺀 3장(`book·lens·mywork.webp`)과 Noto Sans SC 서브셋은 삭제(백업/git에 있음).
 - `assets/fonts/notosanskr-subset.woff2` — 이 페이지에 나오는 363자 기준 재서브셋(48.2KB).
 
 ## 파일
-- `index.html` — 정적 마크업(20개 카드 전부 HTML에 있음 · JS 없이도 보임). 초기본 생성 스크립트는 `tmp/softspot_v3/build.py`(이후 수정은 index.html 직접 반영).
+- `index.html` — 정적 마크업(20개 카드 전부 HTML에 있음 · JS 없이도 보임). 카드 속성: `data-title · data-line · data-status · data-status-label · data-price · data-href · data-shop · data-imgs · data-intro · data-features`. 초기본 생성 스크립트는 `tmp/softspot_v3/build.py`(이후 수정은 index.html 직접 반영).
 - `styles.css` — 카테고리 섹션(`.shelf`, `.shelf--tint`), 카드(`.card`, `.card--sale` 가격 표시), 상세 모달 + 캐러셀(`.carousel-track`, `.carousel-slide`, `.carousel-nav`, `.carousel-dots`, `.modal-feats`, `.modal-action`, `.modal-btn`), 헤더 BGM 버튼, 플로팅 미니 플레이어(`.bgm-mini` · `@media (max-width:520px)` 하단 바)
 - `app.js` — 상세 모달(캐러셀 빌드·화살표/점/키보드/스크롤 동기화·포커스 트랩) + BGM 미니 플레이어(iframe 삽입/제거 토글), 의존성 0
 - `verify.py` — 로컬 Playwright 검증 + 스크린샷 캡처
@@ -83,7 +106,7 @@ cd work/softspot-store && python3 -m http.server 8798
 export LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu:/workspace/.libs/nspr/usr/lib/x86_64-linux-gnu:/workspace/.libs/nss/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/usr/lib/x86_64-linux-gnu:/workspace/.libs/deps/lib/x86_64-linux-gnu
 python3 work/softspot-store/verify.py
 ```
-- 결과: **149 / 149 PASS** (`tmp/softspot_v3/verify_results.json`).
+- 결과: **165 / 165 PASS** (`tmp/softspot_v3/verify_results.json`). (12-30 149개 + 12-31 추가 16개)
 - 범위: Option C 경로·원 2곳 / 팔레트 / 외부 URL 화이트리스트·무료 직링크 0 / `은서` 0건 / 이메일 4곳 / 톤 가드 / 4섹션·20카드 제목 / 20개 카드 `더 보기` + 캐러셀 2~4장 + 소개·주요 기능 3~4 / 판매 6종 data-href·data-price·data-shop / **상세 모달 20개 전부**: 제목·문구·기능·상태·슬라이드 전부 로드·`1 / N`·점·16:10·scroll-snap·첫 슬라이드에서 열림 / 화살표·점·키보드 ←→ 이동 / 판매 모달 `더 보기 ↗`(크몽 새 창)·완성킷 `판매 페이지 ↗` / 사용 모달 액션 숨김 / Esc·배경 클릭·모바일 탭 / 크몽 6종 200·lowPrice / 완성킷 판매 페이지 200 / 글리프 커버리지(토푸 0) / 콘솔 에러 0 · 로드 시 외부 요청 0 · 이미지 20/20 · 가로 넘침 0(1440·820·390) / 모바일 모달 캐러셀 스크롤 → `2 / 4` / **BGM** 기본 OFF·미니 플레이어 hidden·클릭 시 embed iframe 1개·300px·16:9·닫기 시 제거 / 스크린샷 4장.
 - 캡처: `downloads/softspot_v3_desktop_1230.png` (1440 전체 페이지) · `downloads/softspot_v3_mobile_1230.png` (390 CSS 폭 @2x 전체 페이지) · `downloads/softspot_modal_carousel_desktop_1230.png` · `downloads/softspot_modal_carousel_mobile_1230.png`
 

@@ -268,7 +268,7 @@ em{font-style:italic}
   position:relative;aspect-ratio:16/10;max-height:50dvh;overflow:hidden;
   background:var(--ivory-2);border-bottom:1px solid var(--line);
 }
-.carousel{width:100%;height:100%}
+.carousel{position:relative;width:100%;height:100%}
 .carousel-track{
   display:flex;width:100%;height:100%;
   overflow-x:auto;overflow-y:hidden;
@@ -351,6 +351,27 @@ em{font-style:italic}
 .modal-btn:hover .arr{transform:translate(2px,-2px)}
 .modal-btn--ghost{background:transparent;color:var(--ink);border:1px solid var(--line-2);padding:8px 14px}
 .modal-btn--ghost:hover{background:var(--ivory-2);border-color:var(--ink-2);color:var(--ink)}
+/* desktop: two-column detail modal — full-bleed 16:10 media on the left, copy on the right.
+   Keeps the whole card inside the viewport (no clipped action row, no blank gutter beside the media). */
+@media (min-width:760px) and (orientation:landscape){
+  .modal-card{
+    width:min(1080px,100%);
+    display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);
+    overflow:hidden;
+  }
+  .modal-media{
+    aspect-ratio:auto;max-height:none;height:auto;min-height:0;align-self:stretch;
+    border-bottom:0;border-right:1px solid var(--line);
+  }
+  .carousel{height:auto;aspect-ratio:16/10}
+  .modal-body{
+    min-height:0;max-height:calc(100dvh - 28px);overflow-y:auto;
+    display:flex;flex-direction:column;
+    padding:clamp(20px,2.2vw,30px) clamp(22px,2.4vw,34px) clamp(20px,2vw,26px);
+  }
+  .modal-feats{margin-bottom:14px}
+  .modal-action{margin-top:auto}
+}
 
 /* ============================== BGM (header toggle · floating mini player · off by default) ============================== */
 .bgm-btn{

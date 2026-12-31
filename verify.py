@@ -24,13 +24,38 @@ KMONG = {
     "1015318": ("지구 역사 탐험", 29000),
     "1016460": ("오늘의 식탁", 19000),
     "1016266": ("피아노 첫걸음", 29000),
+    # 2026-12-31 15:55~16:00 CST 승인된 신규 5종
+    "1025656": ("스케치모음집", 19000),
+    "1025725": ("오이일기", 19000),
+    "1025810": ("거울모드 댄스 연습", 29000),
+    "1025876": ("태극권 연습", 29000),
+    "1025979": ("PT STUDIO", 29000),
 }
+# 새로 링크한 5종 — 카드 제목 → 크몽 gig id (직접 사용 중 상태·가격 표기 없음 유지)
+NEW_LINKS = {
+    "스케치모음집": "1025656",
+    "오이일기": "1025725",
+    "K-POP 댄스 연습": "1025810",
+    "태극권 연습": "1025876",
+    "PT STUDIO": "1025979",
+}
+SALE_LINKS = {
+    "왕초보 엄마표 영어 일주일 완성킷": "943630",
+    "이야기 미술관": "1015209",
+    "지구 역사 탐험": "1015318",
+    "피아노 첫걸음": "1016266",
+    "Voyage": "1015056",
+    "오늘의 식탁": "1016460",
+}
+LINKED_N = len(SALE_LINKS) + len(NEW_LINKS)  # 11 / 20
 DL = "/workspace/downloads"
-SHOT_DESKTOP = os.path.join(DL, "softspot_v3_desktop_1230.png")
-SHOT_MOBILE = os.path.join(DL, "softspot_v3_mobile_1230.png")
-SHOT_MINI_LOCAL = "/workspace/tmp/softspot_v3/miniplayer_local_1230.png"
-SHOT_MODAL_DESKTOP = os.path.join(DL, "softspot_modal_carousel_desktop_1230.png")
-SHOT_MODAL_MOBILE = os.path.join(DL, "softspot_modal_carousel_mobile_1230.png")
+SHOT_DESKTOP = os.path.join(DL, "softspot_v3_desktop_1231.png")
+SHOT_MOBILE = os.path.join(DL, "softspot_v3_mobile_1231.png")
+SHOT_MINI_LOCAL = "/workspace/tmp/softspot_v3/miniplayer_local_1231.png"
+SHOT_MODAL_DESKTOP = os.path.join(DL, "softspot_modal_carousel_desktop_1231.png")
+SHOT_MODAL_MOBILE = os.path.join(DL, "softspot_modal_carousel_mobile_1231.png")
+SHOT_MODAL_NEW_DESKTOP = os.path.join(DL, "softspot_modal_newlink_desktop_1231.png")
+SHOT_MODAL_NEW_MOBILE = os.path.join(DL, "softspot_modal_newlink_mobile_1231.png")
 from PIL import Image as _Im
 RESULT_JSON = "/workspace/tmp/softspot_v3/verify_results.json"
 LOGO_SVG = "/workspace/downloads/softspot_symbol_c_charcoal_1229.svg"
@@ -70,7 +95,7 @@ check("source: palette — Warm Ivory #FAF7F2 / #F4EFEA · Charcoal #1C1B1A · D
 
 urls_all = sorted(set(re.findall(r"https?://[^'\"\s)<]+", src_all)))
 allowed = sorted([IG, KIT_SHOP, PLAYLIST, EMBED_SRC] + [KM + g for g in KMONG])
-check("source: external URLs are only IG · 6 Kmong gigs · kit shop · YouTube playlist link + youtube-nocookie embed src",
+check("source: external URLs are only IG · 11 Kmong gigs · kit shop · YouTube playlist link + youtube-nocookie embed src",
       urls_all == allowed, ["\n".join(["missing " + str(set(allowed) - set(urls_all)), "extra " + str(set(urls_all) - set(allowed))])])
 check("source: zero github.io / pages.dev / netlify app links (무료 직링크 0)",
       not re.search(r"github\.io|pages\.dev|netlify\.app", src_all))
@@ -106,9 +131,24 @@ check("source: every card has a quiet '더 보기' foot (20×) — no '크몽에
       src_html.count('<span class="card-more">더 보기 <span class="arr" aria-hidden="true">→</span></span>') == 20
       and '크몽에서 보기' not in src_html and 'card-link' not in src_html)
 check("source: 6 selling cards carry data-price + data-href(kmong) and data-status=sale; kit also data-shop",
-      src_html.count('data-status="sale"') == 6 and len(re.findall(r'data-href="https://kmong\.com/gig/', src_html)) == 6
+      src_html.count('data-status="sale"') == 6 and len(re.findall(r'data-href="https://kmong\.com/gig/', src_html)) == LINKED_N
       and src_html.count('data-shop="' + KIT_SHOP + '"') == 1 and src_html.count('data-status="use"') == 14
       and len(re.findall(r'data-price="', src_html)) == 6)
+# 11/20 카드가 실제 크몽 gig에 연결 — 판매 6 + 신규 5(직접 사용 중 유지, 가격 없음)
+_linked = {}
+for _t in list(SALE_LINKS) + list(NEW_LINKS):
+    _m = re.search(r'<button class="card-btn"[^>]*data-title="' + re.escape(_t) + r'"[^>]*>', src_html, re.S)
+    _h = re.search(r'data-href="https://kmong\.com/gig/(\d+)"', _m.group(0)) if _m else None
+    _linked[_t] = _h.group(1) if _h else None
+check("source: 11/20 cards link to their Kmong gig — 6 selling + 5 newly approved (스케치모음집·오이일기·K-POP 댄스 연습·태극권 연습·PT STUDIO)",
+      _linked == {**SALE_LINKS, **NEW_LINKS} and len(set(_linked.values())) == LINKED_N, _linked)
+for _t, _gid in NEW_LINKS.items():
+    _m = re.search(r'<button class="card-btn"[^>]*data-title="' + re.escape(_t) + r'"[^>]*>', src_html, re.S)
+    _tag = _m.group(0) if _m else ""
+    check(f"source: new link '{_t}' → {KM}{_gid} · still 직접 사용 중 (no data-price / no card--sale / no data-shop)",
+          f'data-href="{KM}{_gid}"' in _tag and 'data-status="use"' in _tag and 'data-status-label="직접 사용 중"' in _tag
+          and 'data-price' not in _tag and 'data-shop' not in _tag,
+          _tag[:240])
 
 # tone guards — strong sales words must be gone
 for w in ["지금 구매", "구매하기", "특가", "놓치지", "할인", "세일", "한정", "마감", "최저가", "베스트", "인기", "지금 바로", "무자극", "힐링", "sale", "BEST", "HOT"]:
@@ -391,7 +431,7 @@ try:
         hrefs = data["allA"]
         allowed_dom = (IG, KIT_SHOP, PLAYLIST) + tuple(KM + g for g in KMONG)
         bad = [h for h in hrefs if h.startswith("http") and h not in allowed_dom]
-        check("links: no free app/github.io/pages.dev links anywhere; only IG · 6 Kmong · kit shop · playlist", not bad, bad)
+        check("links: no free app/github.io/pages.dev links anywhere; only IG · 11 Kmong · kit shop · playlist", not bad, bad)
         check("links: no card contains an anchor (external links only inside the modal, set on open)", all(c["anchors"] == 0 for c in all_cards))
 
         imgs = pg.evaluate(IMAGES_JS)
@@ -440,7 +480,7 @@ try:
                 snap: getComputedStyle(tr).scrollSnapType, overflowX: getComputedStyle(tr).overflowX,
                 scrollLeft: Math.round(tr.scrollLeft), scrollWidth: tr.scrollWidth, clientWidth: tr.clientWidth,
                 focus: document.activeElement.className, locked: document.body.classList.contains('is-locked'),
-                mediaRatio: (() => { const r = document.querySelector('.modal-media').getBoundingClientRect(); const s = document.querySelector('.carousel-slide').getBoundingClientRect(); return {mediaW: Math.round(r.width), mediaH: Math.round(r.height), slideW: Math.round(s.width), slideH: Math.round(s.height), vh: window.innerHeight, cardH: Math.round(document.getElementById('modalCard').getBoundingClientRect().height)}; })(),
+                mediaRatio: (() => { const m = document.querySelector('.modal-media').getBoundingClientRect(); const c = document.querySelector('.carousel').getBoundingClientRect(); const s = document.querySelector('.carousel-slide').getBoundingClientRect(); const card = document.getElementById('modalCard').getBoundingClientRect(); const act = document.getElementById('mAction').getBoundingClientRect(); const dots = document.getElementById('mDots').getBoundingClientRect(); const hb = hrefEl.hidden ? null : hrefEl.getBoundingClientRect(); const body = document.querySelector('.modal-body'); const cols = getComputedStyle(document.getElementById('modalCard')).gridTemplateColumns.split(' ').length; return {mediaW: Math.round(m.width), mediaH: Math.round(m.height), carW: Math.round(c.width), carH: Math.round(c.height), slideW: Math.round(s.width), slideH: Math.round(s.height), vh: window.innerHeight, vw: window.innerWidth, cardH: Math.round(card.height), cardW: Math.round(card.width), cardTop: Math.round(card.top), cardBottom: Math.round(card.bottom), cardLeft: Math.round(card.left), cardRight: Math.round(card.right), mediaTop: Math.round(m.top), mediaLeft: Math.round(m.left), mediaBottom: Math.round(m.bottom), actTop: Math.round(act.top), actBottom: Math.round(act.bottom), actLeft: Math.round(act.left), dotsTop: Math.round(dots.top), dotsBottom: Math.round(dots.bottom), dotsLeft: Math.round(dots.left), dotsRight: Math.round(dots.right), btnBottom: hb ? Math.round(hb.bottom) : null, btnRight: hb ? Math.round(hb.right) : null, cardScroll: document.getElementById('modalCard').scrollHeight, cardClient: document.getElementById('modalCard').clientHeight, bodyScroll: body.scrollHeight, bodyClient: body.clientHeight, cols: cols}; })(),
             };
         }"""
 
@@ -462,29 +502,50 @@ try:
                   and st["snap"].startswith("x") and st["overflowX"] == "auto"
                   and abs(st["scrollWidth"] - st["clientWidth"] * st["n"]) <= 2 and st["scrollLeft"] == 0
                   and "modal-x" in st["focus"] and st["locked"]
-                  and abs(st["mediaRatio"]["mediaW"] / st["mediaRatio"]["mediaH"] - 1.6) < 0.03
-                  and abs(st["mediaRatio"]["slideW"] - st["mediaRatio"]["mediaW"]) <= 1
-                  and abs(st["mediaRatio"]["slideH"] - st["mediaRatio"]["mediaH"]) <= 1
-                  and st["mediaRatio"]["mediaH"] <= round(st["mediaRatio"]["vh"] * 0.5) + 1)
+                  and st["mediaRatio"]["cols"] == 2
+                  and abs(st["mediaRatio"]["carW"] / st["mediaRatio"]["carH"] - 1.6) < 0.03
+                  and abs(st["mediaRatio"]["carW"] - st["mediaRatio"]["mediaW"]) <= 1
+                  and abs(st["mediaRatio"]["slideW"] - st["mediaRatio"]["carW"]) <= 1
+                  and abs(st["mediaRatio"]["slideH"] - st["mediaRatio"]["carH"]) <= 1
+                  and abs(st["mediaRatio"]["mediaLeft"] - st["mediaRatio"]["cardLeft"]) <= 1
+                  and abs(st["mediaRatio"]["mediaTop"] - st["mediaRatio"]["cardTop"]) <= 1
+                  and abs(st["mediaRatio"]["mediaBottom"] - st["mediaRatio"]["cardBottom"]) <= 1
+                  and st["mediaRatio"]["cardTop"] >= 0 and st["mediaRatio"]["cardBottom"] <= st["mediaRatio"]["vh"]
+                  and st["mediaRatio"]["cardLeft"] >= 0 and st["mediaRatio"]["cardRight"] <= st["mediaRatio"]["vw"]
+                  and st["mediaRatio"]["cardScroll"] <= st["mediaRatio"]["cardClient"] + 1
+                  and st["mediaRatio"]["bodyScroll"] <= st["mediaRatio"]["bodyClient"] + 1
+                  and st["mediaRatio"]["carH"] <= round(st["mediaRatio"]["vh"] * 0.5) + 1)
             if c["sale"]:
                 ok = ok and st["status"] == "판매 중" and "is-sale" in st["statusCls"] and (not st["actionHidden"]) and (not st["hrefHidden"])
+            elif c["href"]:
+                # 2026-12-31 신규 5종: 직접 사용 중 유지 + 모달 더 보기 ↗ (가격 없음)
+                ok = ok and st["status"] == "직접 사용 중" and "is-use" in st["statusCls"] and (not st["actionHidden"]) and (not st["hrefHidden"])
+                ok = ok and st["priceHidden"] and st["price"] == "" and st["shopHidden"] and st["shop"] is None
+            else:
+                ok = ok and st["status"] == "직접 사용 중" and "is-use" in st["statusCls"] and st["actionHidden"] and st["hrefHidden"] and st["shopHidden"]
+                ok = ok and st["href"] is None and st["shop"] is None and st["priceHidden"] and st["price"] == ""
+            if c["sale"] or c["href"]:
                 ok = ok and st["href"] == c["href"] and st["hrefTarget"] == "_blank" and "noopener" in (st["hrefRel"] or "")
                 ok = ok and st["hrefText"] == "더 보기 ↗" and "크몽 상품 페이지" in (st["hrefAria"] or "")
-                ok = ok and (not st["priceHidden"]) and st["price"] == c["price"]
+                # 데스크톱 수정 확인: 액션 줄과 더 보기 버튼이 카드/뷰포트 안에 온전히 보이고, 캐러셀 점과 겹치지 않는다
+                ok = ok and st["mediaRatio"]["actBottom"] <= st["mediaRatio"]["cardBottom"] + 0.5 and st["mediaRatio"]["actTop"] >= st["mediaRatio"]["cardTop"]
+                ok = ok and st["mediaRatio"]["btnBottom"] <= st["mediaRatio"]["cardBottom"] + 0.5 and st["mediaRatio"]["btnRight"] <= st["mediaRatio"]["cardRight"] + 0.5
+                ok = ok and st["mediaRatio"]["btnBottom"] <= st["mediaRatio"]["vh"]
+                ok = ok and not (st["mediaRatio"]["dotsRight"] > st["mediaRatio"]["actLeft"] and st["mediaRatio"]["dotsBottom"] > st["mediaRatio"]["actTop"] and st["mediaRatio"]["dotsTop"] < st["mediaRatio"]["actBottom"])
+                if c["sale"]:
+                    ok = ok and (not st["priceHidden"]) and st["price"] == c["price"]
+            if c["sale"]:
                 if c["shop"]:
                     ok = ok and (not st["shopHidden"]) and st["shop"] == c["shop"] and st["shopText"] == "판매 페이지 ↗" and "판매 페이지" in (st["shopAria"] or "")
                 else:
                     ok = ok and st["shopHidden"] and st["shop"] is None
-            else:
-                ok = ok and st["status"] == "직접 사용 중" and "is-use" in st["statusCls"] and st["actionHidden"] and st["hrefHidden"] and st["shopHidden"]
-                ok = ok and st["href"] is None and st["shop"] is None and st["priceHidden"] and st["price"] == ""
             if not ok:
                 all_modal_ok = False
                 modal_fail.append((c["title"], st))
             pg.keyboard.press("Escape")
             pg.wait_for_timeout(300)
-        check("modal(carousel): all 20 cards open the detail modal — title/line/intro/features/status, 2~4 slides all loaded from slide 1 (scrollLeft 0), 1/N counter, dots, 16:10 media, scroll-snap x, focus on close, body locked", all_modal_ok, modal_fail[:1])
-        check("modal(carousel): selling 6 show 판매 중 + price + '더 보기 ↗'(kmong, new tab, aria-label) and kit also '판매 페이지 ↗'; 14 use cards hide the action row", all_modal_ok, [x[0] for x in modal_fail][:5])
+        check("modal(carousel): all 20 cards open the detail modal — title/line/intro/features/status, 2~4 slides all loaded from slide 1 (scrollLeft 0), 1/N counter, dots, desktop 2-column — 16:10 media fills the left column, card fits 1440×900 with no clipping/scroll, scroll-snap x, focus on close, body locked", all_modal_ok, modal_fail[:1])
+        check("modal(carousel): 11 linked cards show '더 보기 ↗'(kmong, new tab, aria-label) fully inside the card — 6 selling (+ price, kit also '판매 페이지 ↗') + 5 new directly-used cards (no price); the other 9 use cards hide the action row", all_modal_ok, [x[0] for x in modal_fail][:5])
 
         # arrows · dots · keyboard on a 4-image card (index 2 = 지구 역사 탐험)
         pg.locator(".card-btn").nth(2).click()
@@ -521,7 +582,23 @@ try:
         wait_modal_images(pg)
         pg.screenshot(path=SHOT_MODAL_DESKTOP)
         md = _Im.open(SHOT_MODAL_DESKTOP).size
-        check("shot: desktop modal (이야기 미술관 carousel) saved at downloads/softspot_modal_carousel_desktop_1230.png (1440×900)", md == (1440, 900), md)
+        check("shot: desktop modal (이야기 미술관 carousel) saved at downloads/softspot_modal_carousel_desktop_1231.png (1440×900)", md == (1440, 900), md)
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(400)
+        # desktop screenshot: newly linked card modal — 스케치모음집 (더 보기 ↗)
+        pg.locator(".card-btn").nth(5).click()
+        pg.wait_for_timeout(500)
+        wait_modal_images(pg)
+        new_st = pg.evaluate(MODAL_JS)
+        check("desktop modal: 스케치모음집 (new link) shows '더 보기 ↗' → kmong 1025656, 직접 사용 중, no price — action row fully visible at 1440×900",
+              new_st["title"] == "스케치모음집" and new_st["status"] == "직접 사용 중" and new_st["href"] == KM + "1025656"
+              and new_st["hrefText"] == "더 보기 ↗" and (not new_st["hrefHidden"]) and new_st["priceHidden"] and new_st["price"] == ""
+              and new_st["mediaRatio"]["actBottom"] <= new_st["mediaRatio"]["cardBottom"] + 0.5
+              and new_st["mediaRatio"]["btnBottom"] <= new_st["mediaRatio"]["cardBottom"] + 0.5,
+              {k: new_st[k] for k in ("title", "status", "href", "hrefText", "price", "priceHidden", "hrefHidden")})
+        pg.screenshot(path=SHOT_MODAL_NEW_DESKTOP)
+        nd = _Im.open(SHOT_MODAL_NEW_DESKTOP).size
+        check("shot: desktop new-link modal (스케치모음집 · 더 보기 ↗) saved at downloads/softspot_modal_newlink_desktop_1231.png (1440×900)", nd == (1440, 900), nd)
         pg.keyboard.press("Escape")
         pg.wait_for_timeout(400)
         check("modal: Esc closes and returns focus to the card",
@@ -538,7 +615,7 @@ try:
         os.makedirs(DL, exist_ok=True)
         pg.screenshot(path=SHOT_DESKTOP, full_page=True)
         ds = _Im.open(SHOT_DESKTOP).size
-        check("shot: desktop full page saved at downloads/softspot_v3_desktop_1230.png (1440 wide, full height)",
+        check("shot: desktop full page saved at downloads/softspot_v3_desktop_1231.png (1440 wide, full height)",
               ds[0] == 1440 and ds[1] > 2500, ds)
 
         # ------- BGM mini player: click → floating card opens bottom-right with the standard YouTube embed iframe
@@ -600,6 +677,30 @@ try:
               m4["hidden"] and not m4["iframe"] and m4["nIframes"] == 0 and m4["pressed"] == "false" and m4["label"] == "BGM", m4)
         ctx.close()
 
+        # ============ SHORT DESKTOP 1280×620 (laptop browser inner height) — modal fits, action row not clipped
+        ctxS = browser.new_context(viewport={"width": 1280, "height": 620}, device_scale_factor=1)
+        pgS = ctxS.new_page()
+        bS, nS = [], []
+        attach(pgS, bS, nS)
+        pgS.goto(BASE, wait_until="load", timeout=45000)
+        pgS.wait_for_timeout(500)
+        short_ok, short_rows = True, []
+        for idx in (0, 1, 5, 14, 17):
+            pgS.locator(".card-btn").nth(idx).click()
+            pgS.wait_for_timeout(420)
+            wait_modal_images(pgS)
+            sst = pgS.evaluate(MODAL_JS)
+            mr = sst["mediaRatio"]
+            row_ok = (mr["cols"] == 2 and mr["cardTop"] >= 0 and mr["cardBottom"] <= mr["vh"]
+                      and mr["cardScroll"] <= mr["cardClient"] + 1 and mr["bodyScroll"] <= mr["bodyClient"] + 1
+                      and (sst["actionHidden"] or (mr["actBottom"] <= mr["cardBottom"] + 0.5 and mr["btnBottom"] <= mr["cardBottom"] + 0.5 and mr["btnBottom"] <= mr["vh"])))
+            short_rows.append((sst["title"], row_ok, mr["cardH"], mr["cardTop"], mr["cardBottom"], mr["btnBottom"], mr["bodyScroll"], mr["bodyClient"]))
+            short_ok = short_ok and row_ok
+            pgS.keyboard.press("Escape")
+            pgS.wait_for_timeout(320)
+        check("desktop 1280×620 (short laptop viewport): sampled modals stay 2-col — card fits viewport, no clipped content or inner scroll, '더 보기 ↗' fully visible", short_ok and not bS, short_rows)
+        ctxS.close()
+
         # ============ TABLET 820×1180 overflow
         ctx3 = browser.new_context(viewport={"width": 820, "height": 1180}, device_scale_factor=1)
         pg3 = ctx3.new_page()
@@ -654,7 +755,21 @@ try:
         pg4.wait_for_timeout(600)
         pg4.screenshot(path=SHOT_MODAL_MOBILE)
         mm_size = _Im.open(SHOT_MODAL_MOBILE).size
-        check("shot: mobile modal (carousel) saved at downloads/softspot_modal_carousel_mobile_1230.png (780×1688 @2x)", mm_size == (780, 1688), mm_size)
+        check("shot: mobile modal (carousel) saved at downloads/softspot_modal_carousel_mobile_1231.png (780×1688 @2x)", mm_size == (780, 1688), mm_size)
+        pg4.evaluate("document.querySelector('.modal-x').click()")
+        pg4.wait_for_timeout(400)
+        # mobile: newly linked card modal — 오이일기 (더 보기 ↗)
+        pg4.locator(".card-btn[aria-haspopup='dialog']").nth(14).tap()
+        pg4.wait_for_timeout(500)
+        mob_new = pg4.evaluate(MODAL_JS)
+        check("mobile 390: 오이일기 modal shows 직접 사용 중 + '더 보기 ↗' → kmong 1025725 (no price), button inside viewport",
+              mob_new["title"] == "오이일기" and mob_new["status"] == "직접 사용 중" and mob_new["href"] == KM + "1025725"
+              and mob_new["hrefText"] == "더 보기 ↗" and (not mob_new["hrefHidden"]) and mob_new["priceHidden"]
+              and mob_new["mediaRatio"]["btnBottom"] <= mob_new["mediaRatio"]["vh"],
+              {k: mob_new[k] for k in ("title", "status", "href", "hrefText", "priceHidden")})
+        pg4.screenshot(path=SHOT_MODAL_NEW_MOBILE)
+        nm_size = _Im.open(SHOT_MODAL_NEW_MOBILE).size
+        check("shot: mobile new-link modal (오이일기 · 더 보기 ↗) saved at downloads/softspot_modal_newlink_mobile_1231.png (780×1688 @2x)", nm_size == (780, 1688), nm_size)
         pg4.evaluate("document.querySelector('.modal-x').click()")
         pg4.wait_for_timeout(400)
 
@@ -662,7 +777,7 @@ try:
         pg4.wait_for_timeout(300)
         pg4.screenshot(path=SHOT_MOBILE, full_page=True)
         ms = _Im.open(SHOT_MOBILE).size
-        check("shot: mobile full page saved at downloads/softspot_v3_mobile_1230.png (780px @2x = 390 CSS wide, full height)",
+        check("shot: mobile full page saved at downloads/softspot_v3_mobile_1231.png (780px @2x = 390 CSS wide, full height)",
               ms[0] in (390, 780) and ms[1] > 2500, ms)
 
         # mobile mini player: bottom bar with 12px side margins + safe-area bottom, 16:9 iframe, no horizontal overflow
